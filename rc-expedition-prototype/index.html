@@ -1,0 +1,81 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101614">
+  <link rel="icon" href="data:,">
+  <title>RC Expedition — Forest Afternoon</title>
+</head>
+<body>
+  <main id="view"></main>
+  <div id="loading" class="loading" role="status">Loading the forest trail…</div>
+  <header class="top">
+    <div class="brand">
+      <div class="wordmark">RC EXPEDITION</div>
+      <div class="subheading">Forest Afternoon</div>
+    </div>
+    <div class="reposition">
+      <button id="sound" type="button" aria-pressed="false">Sound off</button>
+      <button id="camera" type="button">Close view</button>
+      <details id="menu"><summary aria-label="Settings">☰</summary>
+      <div class="settings">
+      <label for="location">Location</label>
+      <select id="location">
+        <option value="start">Hiking trail</option>
+        <option value="roots">Exposed roots</option>
+        <option value="bridge">Footbridge</option>
+        <option value="ford">Hiking-path ford</option>
+        <option value="eastFord">Off-trail ford</option>
+        <option value="climb">Rocky climb</option>
+        <option value="downhill">Downhill slope</option>
+      </select>
+      <button id="reset" type="button" title="Return to the trailhead (Shift + R)">Back to start</button>
+      <label for="graphics">Graphics</label>
+      <select id="graphics" title="Graphics quality">
+        <option value="high">Cinematic</option>
+        <option value="low">Performance</option>
+      </select>
+        <label for="volume">Volume</label>
+        <input id="volume" type="range" min="0" max="100" value="70" title="Master volume">
+        <button type="button" id="download-log">Download drive log</button>
+        <small>L · Toggle drive log</small>
+        <a href="?technical" id="mode">Try the technical trail</a>
+      </div>
+      </details>
+    </div>
+  </header>
+  <div class="bottom">
+    <section class="speed-block" aria-label="Vehicle speed">
+      <div class="micro">Ground speed</div>
+      <div class="speed-line"><output id="speed">0.0</output><span>km/h</span></div>
+      <div id="surface" data-state="dry">0/4 contacts</div>
+    </section>
+    <div class="keys" aria-label="Keyboard controls">
+      <span><kbd>WASD</kbd> <kbd>↑↓←→</kbd> Drive</span>
+      <span><kbd>SPACE</kbd> Brake</span>
+      <span><kbd>SHIFT</kbd> Crawl</span>
+      <span><kbd>C</kbd> Camera</span>
+      <span><kbd>R</kbd> Reset</span>
+      <span><kbd>H</kbd> Toggle HUD</span>
+    </div>
+    <section class="diagnostic" aria-label="Wheel contact and suspension compression">
+      <div class="diagnostic-title"><span>Suspension</span><span id="drive-mode">4WD</span></div>
+      <div class="wheels">
+        <div class="wheel" data-wheel="FL"><span class="lamp"></span><b>FL</b><span class="measure">Air</span><div class="stroke"><i></i></div></div>
+        <div class="wheel" data-wheel="FR"><span class="lamp"></span><b>FR</b><span class="measure">Air</span><div class="stroke"><i></i></div></div>
+        <div class="wheel" data-wheel="RL"><span class="lamp"></span><b>RL</b><span class="measure">Air</span><div class="stroke"><i></i></div></div>
+        <div class="wheel" data-wheel="RR"><span class="lamp"></span><b>RR</b><span class="measure">Air</span><div class="stroke"><i></i></div></div>
+      </div>
+    </section>
+  </div>
+  <pre hidden id="drive-log"></pre>
+  <div class="touch">
+    <button data-drive="KeyA" aria-label="Steer left">←</button><button data-drive="KeyD" aria-label="Steer right">→</button>
+    <button data-drive="Space">Brake</button><button data-drive="KeyS" aria-label="Reverse">↓</button><button data-drive="KeyW" aria-label="Forward">↑</button>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
+

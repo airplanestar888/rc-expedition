@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="id">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jejak RC · Sore di Hutan</title>
+<style>
+*{box-sizing:border-box}body{background:#101915;color:#f9f3e4;margin:0 auto;padding:4vh 5vw;font:16px/1.5 'Segoe UI',sans-serif;max-width:1140px}
+h1,h2,p{margin:0 0 10px}h1{font-size:clamp(26px,4vw,42px);letter-spacing:-.04em}small,b{letter-spacing:.1em;font-size:.78rem;color:#dfba80}main{display:grid;grid-template-columns:1.15fr 1fr;gap:4vw;align-items:center}canvas{width:100%;background:#1c2a24;border-radius:16px}button,select,label{background:#23392f;color:inherit;border:1px solid #4f6356;border-radius:7px;padding:9px;font:inherit;cursor:pointer}select{width:100%;margin:8px 0 14px}input{accent-color:#fdbb62}#time{width:100%;margin:14px 0}#timer{float:right;font:22px monospace}article{border-top:1px solid #415548;padding:12px 0}article h2{font-size:17px}article p{font-variant-numeric:tabular-nums;font-size:14px;margin-bottom:3px}p,footer{color:#bccfc0}footer{font-size:13px;padding:12px 0}label{display:inline-block;font-size:14px}#file{display:none}@media(max-width:690px){main{grid-template-columns:1fr}canvas{max-height:48vh;object-fit:contain}}
+</style>
+<small>RC EXPEDITION &nbsp; / &nbsp; JEJAK KENDARAAN</small>
+<h1>Ke mana RC bergerak?</h1>
+<p id="caption">Simulasi dengan urutan tombol yang sama. Geser waktu untuk membandingkan posisi dan arah RC.</p>
+<main><canvas id="map" width="960" height="1000"></canvas>
+<div><select aria-label="Percobaan" id="test"></select>
+<div><button id="play">Putar ulang</button><output id="timer"></output></div>
+<input id="time" type="range" aria-label="Waktu simulasi" step=".01" min="0">
+<section id="data"></section>
+<label>Buka log permainan<input type="file" id="file" accept=".json,.log"></label></div></main>
+<footer>Skema dari atas · Bagian atas peta mengarah ke −Z. Jejak abu-abu menunjukkan jalur santai. Angka 0° menunjuk ke atas dan 90° ke kanan. Waktu mengikuti simulasi fisika. File yang dibuka hanya dibaca di peramban.</footer>
+<script type="module">
+const el = id => document.getElementById(id);
+const ctx=el('map').getContext('2d'), slider=el('time'), choice=el('test');
+const colors=['#ff937e','#87efc0'];
+const X=x=>480+72*x, Y=z=>558+72*z;
+let sets=[], animation, demo=true;
+function label(s,x,y){ctx.fillStyle='#deead9';ctx.font='21px Segoe UI';ctx.fillText(s,X(x),Y(y))}
+function route(rows,color,time,name){
+  const segment=rows.filter(s=>s.t<=time);
+  const r=segment.at(-1)||rows[0];
+  if(!r)return;
+  ctx.beginPath();
+  for(const p of segment)ctx.lineTo(X(p.x),Y(p.z));
+  ctx.strokeStyle=color;ctx.lineWidth=6;ctx.stroke();
+  ctx.save();ctx.translate(X(r.x),Y(r.z));ctx.rotate(r.heading*Math.PI/180);
+  ctx.beginPath();ctx.moveTo(0,-21);ctx.lineTo(13,14);ctx.lineTo(0,8);ctx.lineTo(-13,14);ctx.closePath();
+  ctx.fillStyle=color;ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#101915';ctx.stroke();ctx.restore();
+  const card=document.createElement('article'), title=document.createElement('h2');
+  title.textContent=name+'  ·  '+r.area;title.style.color=color;card.append(title);
+  const status=r.event==='auto-reset'||r.event==='outside-map'?'Keluar peta':r.upright<0?'Terbalik':r.limitedBy?'Pembatas gas aktif · '+r.limitedBy:r.tires.find(t=>t.startsWith('Forest_'))||r.hit.join('  ');
+  for(const line of [
+    (r.keys||'Lepas')+'   ·   X '+r.x.toFixed(2)+'   Y '+r.y.toFixed(2)+'   Z '+r.z.toFixed(2)+' m',
+    'Arah '+Math.round(r.heading)+'°   ·   '+r.speed.toFixed(2)+' m/s   ·   '+r.contacts+'/4 ban',
+    'Kemiringan depan '+Math.round(r.pitch)+'°   ·   samping '+Math.round(r.roll)+'°',
+    status
+  ]){const p=document.createElement('p');p.textContent=line;card.append(p)}
+  if(r.wheels){
+    const tires=document.createElement('pre');
+    tires.style.fontSize='12px';
+    tires.textContent='Ban    RPM   Gaya   Slip   Permukaan\n'+r.wheels.map(w=>w.id+
+      String(Math.round(w.rpm)).padStart(7)+w.forceN.toFixed(1).padStart(6)+'N'+
+      String(Math.round(w.slip*100)).padStart(6)+'%   '+w.material).join('\n');
+    card.append(tires);
+  }
+  el('data').append(card);
+}
+function draw(){
+  const t=Number(slider.value);
+  el('timer').textContent=t.toFixed(2)+' dtk';
+  el('data').replaceChildren();
+  ctx.clearRect(0,0,960,1000);
+  ctx.strokeStyle='#334439';ctx.lineWidth=1;
+  for(let i=-7;i<=6;i++){ctx.beginPath();ctx.moveTo(0,Y(i));ctx.lineTo(960,Y(i));ctx.moveTo(X(i),0);ctx.lineTo(X(i),1000);ctx.stroke()}
+  ctx.strokeStyle='#a2b297';ctx.lineWidth=2;ctx.strokeRect(X(-6.15),Y(-7.09),12.35*72,12.52*72);
+  ctx.beginPath();ctx.roundRect(X(-1.96),Y(-4.48),3.86*72,8.12*72,1.55*72);ctx.strokeStyle='#46594c';ctx.lineWidth=112;ctx.stroke();
+  ctx.beginPath();ctx.moveTo(X(-6.15),Y(.25));ctx.bezierCurveTo(X(-1),Y(.65),X(1.3),Y(-1.65),X(6.2),Y(-1));ctx.strokeStyle='#345966';ctx.lineWidth=96;ctx.stroke();
+  ctx.fillStyle='#94724e';ctx.fillRect(X(-2.78),Y(-1.03),118,148);
+  ctx.setLineDash([12,9]);ctx.strokeStyle='#e3ba7d';ctx.lineWidth=3;ctx.strokeRect(X(-5.65),Y(-5.22),11.3*72,10.18*72);ctx.setLineDash([]);
+  label('Batas peta',-5.93,-6.67);label('Pagar baru',2.85,-5.45);label('Jembatan',-5.20,.06);label('Sungai',3.17,-.91);label('Start',-4,2.88);
+  for(const [i,s] of sets.entries())route(s.filter(r=>r.run===Number(choice.value)),colors[i],t,demo?['Sebelum','Sesudah'][i]:'Permainan');
+}
+function selectRun(){
+  cancelAnimationFrame(animation);
+  slider.max=Math.max(...sets.flat().filter(r=>r.run===Number(choice.value)).map(r=>r.t));slider.value=slider.max;draw();
+}
+function setup(){
+  choice.replaceChildren();
+  for(const run of new Set(sets.flat().map(s=>s.run))){
+    const first=sets.flat().find(s=>s.run===run);
+    choice.add(new Option(demo?'Uji '+run+' · '+first.event:'Sesi '+run+' · '+first.site,run));
+  }
+  selectRun();
+}
+choice.onchange=selectRun;slider.oninput=()=>{cancelAnimationFrame(animation);draw()};
+el('play').onclick=()=>{
+  cancelAnimationFrame(animation);
+  const start=performance.now();
+  function update(now){slider.value=(now-start)/1000;draw();if(+slider.value<+slider.max)animation=requestAnimationFrame(update)}
+  animation=requestAnimationFrame(update);
+};
+el('file').onchange=async e=>{
+  try{
+    const text=await e.target.files[0].text();
+    let rows;
+    try {const f=JSON.parse(text);rows=f.samples||f}
+    catch{const packets=text.trim().split('\n').map(line=>JSON.parse(line));rows=packets.filter(p=>p.started===packets.at(-1).started).flatMap(p=>p.samples)}
+    if(!rows.length||!rows[0].tires)throw Error();
+    sets=[rows];demo=false;el('caption').textContent='Jejak permainan dari log lokal. Pilih sesi untuk memeriksa gerakan sebelum reset.';setup();
+  }catch{el('caption').textContent='Log tidak dapat dibaca. Pilih file JSON hasil Simpan log perjalanan.'}
+};
+try{
+  sets=await Promise.all(['before','after'].map(name=>fetch('./drive-'+name+'.json').then(r=>r.json())));setup()
+}catch{el('caption').textContent='Pilih log dari permainan, atau buka halaman ini melalui server lokal untuk membandingkan simulasi.'}
+</script></html>

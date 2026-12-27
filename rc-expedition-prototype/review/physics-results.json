@@ -1,0 +1,245 @@
+{
+  "assets": {
+    "vehicleMetres": [
+      0.4812,
+      0.23864,
+      0.22092
+    ],
+    "terrainMetres": [
+      12.348,
+      12.52
+    ],
+    "vehicleBytes": 724504,
+    "terrainBytes": 1648244,
+    "axes": "+Z forward, +Y up, +X left; local X wheel spin",
+    "wheelPivots": {
+      "FL": [
+        0.09100000560283661,
+        0.05865000560879707,
+        0.14500001072883606
+      ],
+      "FR": [
+        -0.09100000560283661,
+        0.05865000560879707,
+        0.14500001072883606
+      ],
+      "RL": [
+        0.09100000560283661,
+        0.05865000560879707,
+        -0.15000000596046448
+      ],
+      "RR": [
+        -0.09100000560283661,
+        0.05865000560879707,
+        -0.15000000596046448
+      ]
+    }
+  },
+  "flatBrake": {
+    "speedKmh": 4.85,
+    "stopMetres": 0.07,
+    "maxTireGapMm": 1.08,
+    "stoppedInSeconds": 0.13
+  },
+  "steering": {
+    "displacementMetres": [
+      0.745,
+      0.002,
+      1.132
+    ],
+    "frontAnglesDegrees": [
+      24.3,
+      19.4
+    ]
+  },
+  "ccdWall": {
+    "impactSetupMetresPerSecond": 8,
+    "wallThicknessMm": 12,
+    "wallNearFace": 4.194,
+    "furthestFrontProxy": 4.187
+  },
+  "crawlRamps": [
+    {
+      "degrees": 15,
+      "travelledMm": 338,
+      "speedKmh": 0.59,
+      "neutralDriftMm": 2,
+      "restartedMm": 391
+    },
+    {
+      "degrees": 25,
+      "travelledMm": 355,
+      "speedKmh": 0.61,
+      "neutralDriftMm": 2,
+      "restartedMm": 408
+    },
+    {
+      "degrees": 30,
+      "travelledMm": 363,
+      "speedKmh": 0.61,
+      "neutralDriftMm": 2,
+      "restartedMm": 416
+    },
+    {
+      "degrees": 35,
+      "travelledMm": 369,
+      "speedKmh": 0.62,
+      "neutralDriftMm": 2,
+      "restartedMm": 423
+    }
+  ],
+  "drives": [
+    {
+      "test": "Exposed roots",
+      "completed": true,
+      "drivenMetres": 1.27,
+      "elevationMetres": -0.26,
+      "peakPitchDegrees": 24.8,
+      "peakRollDegrees": 7.1,
+      "suspensionRangeMm": 35.7,
+      "sensorSeconds": 0,
+      "hullContactPenetrationMm": 0,
+      "surfaces": [
+        "ground",
+        "Obstacle_Root_Fan_South"
+      ]
+    },
+    {
+      "test": "Hiking-path ford",
+      "completed": true,
+      "drivenMetres": 1.67,
+      "elevationMetres": 0.01,
+      "peakPitchDegrees": 7.6,
+      "peakRollDegrees": 4.7,
+      "suspensionRangeMm": 30.3,
+      "sensorSeconds": 2.28,
+      "hullContactPenetrationMm": 0,
+      "surfaces": [
+        "ground",
+        "Obstacle_Streambed_Cobbles",
+        "Obstacle_Two_Ford_Riffles",
+        "Obstacle_Stream_Bank_Scree"
+      ]
+    },
+    {
+      "test": "Off-trail ford",
+      "completed": true,
+      "drivenMetres": 1.85,
+      "elevationMetres": -0.02,
+      "peakPitchDegrees": 12.3,
+      "peakRollDegrees": 3.7,
+      "suspensionRangeMm": 24.5,
+      "sensorSeconds": 2.04,
+      "hullContactPenetrationMm": 0,
+      "surfaces": [
+        "ground",
+        "Obstacle_Stream_Bank_Scree",
+        "Obstacle_Streambed_Cobbles",
+        "Obstacle_Two_Ford_Riffles"
+      ]
+    },
+    {
+      "test": "Rocky climb",
+      "completed": true,
+      "drivenMetres": 1.55,
+      "elevationMetres": 0.74,
+      "peakPitchDegrees": 38.5,
+      "peakRollDegrees": 15,
+      "suspensionRangeMm": 38.8,
+      "sensorSeconds": 0,
+      "hullContactPenetrationMm": 0,
+      "surfaces": [
+        "ground",
+        "Obstacle_Rocky_Climbs_and_Slabs",
+        "Obstacle_Root_Fan_Hillside"
+      ]
+    },
+    {
+      "test": "Downhill slope",
+      "completed": true,
+      "drivenMetres": 1.56,
+      "elevationMetres": -0.74,
+      "peakPitchDegrees": 37.4,
+      "peakRollDegrees": 30.4,
+      "suspensionRangeMm": 39,
+      "sensorSeconds": 0,
+      "hullContactPenetrationMm": 0,
+      "surfaces": [
+        "Obstacle_Root_Fan_Hillside",
+        "ground",
+        "Obstacle_Woodland_Surface_Gravel",
+        "Obstacle_Rocky_Climbs_and_Slabs"
+      ]
+    }
+  ],
+  "access": [
+    {
+      "label": "South hiking trail",
+      "displacementMetres": 1.65,
+      "stoppedInWater": false,
+      "wetSeconds": 0,
+      "deckContactSeconds": 0
+    },
+    {
+      "label": "Dry footbridge",
+      "displacementMetres": 2.32,
+      "stoppedInWater": false,
+      "wetSeconds": 0,
+      "deckContactSeconds": 3.16
+    },
+    {
+      "label": "Hiking-path ford from -0.08 m",
+      "displacementMetres": 1.65,
+      "stoppedInWater": true,
+      "wetSeconds": 2.24,
+      "deckContactSeconds": 0
+    },
+    {
+      "label": "Hiking-path ford from 0.08 m",
+      "displacementMetres": 1.68,
+      "stoppedInWater": true,
+      "wetSeconds": 2.33,
+      "deckContactSeconds": 0
+    },
+    {
+      "label": "Off-trail ford from -0.08 m",
+      "displacementMetres": 1.87,
+      "stoppedInWater": true,
+      "wetSeconds": 2.12,
+      "deckContactSeconds": 0
+    },
+    {
+      "label": "Off-trail ford from 0.08 m",
+      "displacementMetres": 1.87,
+      "stoppedInWater": true,
+      "wetSeconds": 2.14,
+      "deckContactSeconds": 0
+    }
+  ],
+  "bankRecovery": {
+    "reversedMetres": 1.07,
+    "exitedWater": true
+  },
+  "terrainImpact": {
+    "collider": "Forest_Proxy_Trunk_02",
+    "nearestCentreZ": 1.99
+  },
+  "rockyHold": [
+    {
+      "key": "KeyW",
+      "driftMm": 0,
+      "afterStopMm": 0,
+      "travelMm": 184,
+      "stoppingMm": 29,
+      "stoppingSeconds": 0.1
+    },
+    {
+      "key": "KeyS",
+      "driftMm": 0,
+      "afterStopMm": 0,
+      "travelMm": -87,
+      "stoppingMm": 8,
+      "stoppingSeconds": 0.072
+    }
+  ]
+}

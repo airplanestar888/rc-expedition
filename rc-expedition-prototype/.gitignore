@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+
+# Build caches
+.vite/
+.cache/
+.parcel-cache/
+.turbo/
+.eslintcache
+coverage/
+*.tsbuildinfo
+
+# Drive logs
+drive-logs/
+*.log
+
+# Playwright output
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Environment files and secrets
+.env
+.env.*

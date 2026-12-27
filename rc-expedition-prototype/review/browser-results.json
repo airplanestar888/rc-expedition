@@ -1,0 +1,38 @@
+{
+  "keyboard": [
+    "W",
+    "ArrowLeft",
+    "ArrowUp",
+    "Space",
+    "R"
+  ],
+  "errors": [],
+  "clips": [
+    {
+      "label": "Exposed roots",
+      "frames": 30,
+      "wetFrames": 0
+    },
+    {
+      "label": "Hiking-path ford",
+      "frames": 53,
+      "wetFrames": 46
+    },
+    {
+      "label": "Rocky climb",
+      "frames": 40,
+      "wetFrames": 0
+    },
+    {
+      "label": "Downhill slope",
+      "frames": 37,
+      "wetFrames": 0
+    }
+  ],
+  "viewport": [
+    960,
+    600
+  ],
+  "fps": 15,
+  "frames": 160
+}

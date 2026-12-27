@@ -1,0 +1,46 @@
+{
+  "matchedCamera": true,
+  "matchedCrawlerPose": true,
+  "resolution": [
+    1280,
+    800
+  ],
+  "errors": [],
+  "chase": {
+    "frame": 59,
+    "calls": 154,
+    "triangles": 298606,
+    "points": 18,
+    "lines": 0,
+    "textures": 21,
+    "software": true,
+    "leaves": 1274,
+    "twigs": 66,
+    "plants": {
+      "Ferns": 29,
+      "Grass": 362,
+      "Understory": 42,
+      "Canopy": 850
+    },
+    "shafts": 9
+  },
+  "ford": {
+    "frame": 63,
+    "calls": 147,
+    "triangles": 271657,
+    "points": 36,
+    "lines": 0,
+    "textures": 21,
+    "software": true,
+    "leaves": 1274,
+    "twigs": 66,
+    "plants": {
+      "Ferns": 29,
+      "Grass": 362,
+      "Understory": 42,
+      "Canopy": 850
+    },
+    "shafts": 9
+  },
+  "fordSensorActive": true
+}

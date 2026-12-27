@@ -1,0 +1,26 @@
+{
+  "name": "rc-expedition-prototype",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "node tests/drive.mjs && node tests/forest-loop.mjs && node tests/wheels.mjs",
+    "test:trace": "node tests/drive-trace.mjs",
+    "test:browser": "node tests/browser.mjs",
+    "record": "node tests/browser.mjs --record",
+    "test:camera": "node tests/camera.mjs",
+    "review:forest": "node tests/forest-review.mjs",
+    "record:atmosphere": "node tests/atmosphere-record.mjs"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1",
+    "vite": "8.4.6"
+  }
+}

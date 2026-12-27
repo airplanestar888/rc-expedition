@@ -1,0 +1,114 @@
+{
+  "interaction": {
+    "startsSilent": true,
+    "volume": 0.76,
+    "mutePassed": true
+  },
+  "audio": {
+    "running": true,
+    "muted": false,
+    "volume": 0.76,
+    "peak": 0.04277745634317398,
+    "gravel": 23,
+    "suspension": 3,
+    "wet": 16,
+    "mud": 16,
+    "birds": 2
+  },
+  "particles": {
+    "dust": 72,
+    "mud": 46,
+    "splash": 130,
+    "ripples": 32,
+    "wetDust": 0
+  },
+  "routes": [
+    {
+      "surface": "Exposed roots",
+      "ticks": 25,
+      "startsAt": 0.5,
+      "seconds": 1.88,
+      "emitted": {
+        "dust": 29,
+        "mud": 8,
+        "splash": 0,
+        "ripples": 0,
+        "wetDust": 0
+      }
+    },
+    {
+      "surface": "Rocky climb",
+      "ticks": 36,
+      "startsAt": 2.38,
+      "seconds": 2.56,
+      "emitted": {
+        "dust": 43,
+        "mud": 13,
+        "splash": 0,
+        "ripples": 0,
+        "wetDust": 0
+      }
+    },
+    {
+      "surface": "Hiking-path ford",
+      "ticks": 54,
+      "startsAt": 4.94,
+      "seconds": 3.69,
+      "emitted": {
+        "dust": 0,
+        "mud": 25,
+        "splash": 130,
+        "ripples": 32,
+        "wetDust": 0
+      }
+    }
+  ],
+  "clip": {
+    "fps": 16,
+    "frames": 138,
+    "audioClock": "gameplay telemetry"
+  },
+  "high": {
+    "frame": 56,
+    "calls": 100,
+    "triangles": 309096,
+    "points": 128,
+    "lines": 0,
+    "textures": 21,
+    "software": true,
+    "leaves": 1274,
+    "twigs": 66,
+    "plants": {
+      "Ferns": 31,
+      "Grass": 459,
+      "Understory": 40,
+      "Canopy": 885
+    },
+    "shafts": 9,
+    "activePlants": 1415,
+    "activeShafts": 9,
+    "pixelRatio": 0.82
+  },
+  "low": {
+    "frame": 57,
+    "calls": 257,
+    "triangles": 473410,
+    "points": 18,
+    "lines": 0,
+    "textures": 21,
+    "software": true,
+    "leaves": 1274,
+    "twigs": 66,
+    "plants": {
+      "Ferns": 31,
+      "Grass": 459,
+      "Understory": 40,
+      "Canopy": 885
+    },
+    "shafts": 9,
+    "activePlants": 755,
+    "activeShafts": 3,
+    "pixelRatio": 0.68
+  },
+  "errors": []
+}

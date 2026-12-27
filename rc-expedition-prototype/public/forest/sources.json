@@ -1,0 +1,76 @@
+[
+  {
+    "material": "soil",
+    "asset": "forest_ground_04",
+    "page": "https://polyhaven.com/a/forest_ground_04",
+    "license": "CC0-1.0",
+    "albedoRoughness": 768,
+    "normalOcclusion": 512,
+    "sourceFiles": [
+      "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_diff_1k.jpg",
+      "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_arm_1k.jpg",
+      "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_nor_gl_1k.jpg"
+    ]
+  },
+  {
+    "material": "litter",
+    "asset": "forest_leaves_04",
+    "page": "https://polyhaven.com/a/forest_leaves_04",
+    "license": "CC0-1.0",
+    "albedoRoughness": 768,
+    "normalOcclusion": 512,
+    "sourceFiles": [
+      "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_leaves_04/forest_leaves_04_diff_1k.jpg",
+      "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_leaves_04/forest_leaves_04_arm_1k.jpg",
+      "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_leaves_04/forest_leaves_04_nor_gl_1k.jpg"
+    ]
+  },
+  {
+    "material": "mud",
+    "asset": "mud_forest",
+    "page": "https://polyhaven.com/a/mud_forest",
+    "license": "CC0-1.0",
+    "albedoRoughness": 768,
+    "normalOcclusion": 512,
+    "sourceFiles": [
+      "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/mud_forest/mud_forest_diff_1k.jpg",
+      "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/mud_forest/mud_forest_arm_1k.jpg",
+      "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/mud_forest/mud_forest_nor_gl_1k.jpg"
+    ]
+  },
+  {
+    "material": "stone",
+    "asset": "mossy_rock",
+    "page": "https://polyhaven.com/a/mossy_rock",
+    "license": "CC0-1.0",
+    "albedoRoughness": 768,
+    "normalOcclusion": 512,
+    "sourceFiles": [
+      "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/mossy_rock/mossy_rock_diff_1k.jpg",
+      "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/mossy_rock/mossy_rock_arm_1k.jpg",
+      "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/mossy_rock/mossy_rock_nor_gl_1k.jpg"
+    ]
+  },
+  {
+    "material": "bark",
+    "asset": "bark_brown_01",
+    "page": "https://polyhaven.com/a/bark_brown_01",
+    "license": "CC0-1.0",
+    "albedoRoughness": 896,
+    "normalOcclusion": 640,
+    "sourceFiles": [
+      "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/bark_brown_01/bark_brown_01_diff_1k.jpg",
+      "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/bark_brown_01/bark_brown_01_arm_1k.jpg",
+      "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/bark_brown_01/bark_brown_01_nor_gl_1k.jpg"
+    ]
+  },
+  {
+    "asset": "mossy_forest",
+    "page": "https://polyhaven.com/a/mossy_forest",
+    "license": "CC0-1.0",
+    "width": 512,
+    "sourceFiles": [
+      "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/mossy_forest_1k.hdr"
+    ]
+  }
+]

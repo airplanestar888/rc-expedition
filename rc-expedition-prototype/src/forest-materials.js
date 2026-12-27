@@ -1,0 +1,250 @@
+
+import * as THREE from 'three';
+
+const VERTEX_HEADER = [
+  'attribute vec4 forestData;',
+  'varying vec4 vForestData;',
+  'varying vec3 vForestWorld;',
+  'varying vec3 vForestNormal;',
+].join('\n');
+
+const VERTEX_FIELDS = [
+  '#include <begin_vertex>',
+  'vForestData = forestData;',
+  'vForestWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;',
+  'vForestNormal = normalize( mat3(modelMatrix) * normal );',
+].join('\n');
+
+const COMMON = `
+varying vec4 vForestData;
+varying vec3 vForestWorld;
+varying vec3 vForestNormal;
+uniform vec4 uTireContacts[4];
+uniform vec4 uUnderbodyContact;
+
+float forestHash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+float forestNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(forestHash(i), forestHash(i + vec2(1.0, 0.0)), u.x),
+             mix(forestHash(i + vec2(0.0, 1.0)), forestHash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float forestContact() {
+  float occlusion = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec4 p = uTireContacts[i];
+    vec2 d = (vForestWorld.xz - p.xz) / vec2(0.057, 0.067);
+    float heightMask = 1.0 - smoothstep(0.012, 0.078, abs(vForestWorld.y - p.y));
+    occlusion = max(occlusion, exp(-1.2 * dot(d, d)) * p.w * heightMask);
+  }
+  vec2 d = (vForestWorld.xz - uUnderbodyContact.xz) / vec2(0.192, 0.234);
+  float underbody = exp(-1.26 * dot(d, d)) *
+    (1.0 - smoothstep(0.045, 0.17, abs(vForestWorld.y - uUnderbodyContact.y)));
+  return clamp(0.94 * occlusion + 0.78 * underbody, 0.0, 0.96);
+}
+`;
+
+const TERRAIN_MAPS = `
+vec2 xy = vForestWorld.xz;
+float strata = forestNoise(xy * 1.28 + 3.2);
+float grain = forestNoise(xy * 5.85 - 9.5);
+float wet = smoothstep(0.34, 0.75, vForestData.y * 0.89 + strata * 0.31 + grain * 0.10);
+float dampPocket = smoothstep(0.45, 0.77, forestNoise(xy * 2.35 - 6.5) * 0.79 + grain * 0.22);
+float pathWet = 0.23 * vForestData.x * smoothstep(0.29, 0.73, forestNoise(xy * 2.45 + 8.0));
+wet = max(wet, max(vForestData.w * 0.89, dampPocket * 0.76 + pathWet));
+wet *= 1.0 - vForestData.x * (1.0 - vForestData.y) * 0.84;
+float foliage = (1.0 - vForestData.x) * smoothstep(0.22, 0.73, strata * 0.76 + grain * 0.33 + 0.19);
+foliage *= 1.0 - wet * 0.73;
+vec3 layer = vec3(1.0 - foliage, foliage, wet);
+layer.xy *= 1.0 - wet;
+vec2 walkUv = xy * 0.59 + vec2(0.29, -0.13);
+vec2 leafUv = xy * 0.92 + vec2(0.87, 0.55);
+vec2 mudUv = xy * 0.70 - vec2(0.39, 0.61);
+vec4 surfaceColor = texture2D(uSoilColor, walkUv) * layer.x +
+                    texture2D(uLitterColor, leafUv) * layer.y +
+                    texture2D(uMudColor, mudUv) * layer.z;
+vec4 surfaceDetail = texture2D(uSoilDetail, walkUv) * layer.x +
+                     texture2D(uLitterDetail, leafUv) * layer.y +
+                     texture2D(uMudDetail, mudUv) * layer.z;
+vec3 forestDelta = vec3(surfaceDetail.r * 2.0 - 1.0, 0.0, surfaceDetail.g * 2.0 - 1.0);
+float reliefAmount = mix(0.86, 0.55, wet);
+float forestRoughness = mix(max(0.67, surfaceColor.a), 0.26 + grain * 0.29, wet * 0.87);
+float forestAO = mix(0.53, 1.0, surfaceDetail.a) * vForestData.z;
+vec3 hue = mix(vec3(0.84, 1.04, 0.71), vec3(1.52, 1.19, 0.82), vForestData.x);
+float variation = 0.86 + 0.25 * strata;
+diffuseColor.rgb *= surfaceColor.rgb * hue * variation * mix(1.05, 0.78, wet);
+`;
+
+const SHELL_MAPS = `
+vec3 worldNormal = normalize(vForestNormal);
+vec3 weights = pow(abs(worldNormal), vec3(5.0));
+weights /= dot(weights, vec3(1.0));
+#ifdef FOREST_BARK
+  float tile = 1.06;
+#else
+  float tile = 0.72;
+#endif
+vec3 p = vForestWorld * tile + vForestData.x * 1.6;
+vec2 uvX = p.zy;
+vec2 uvY = p.xz;
+vec2 uvZ = p.xy;
+#ifdef FOREST_BARK
+  float alongRoot = 1.0 - step(0.5, vForestData.w);
+  float rootX = 1.0 - step(0.17, vForestData.w);
+  uvX = mix(uvX, p.yz, alongRoot * (1.0 - rootX));
+  uvY = mix(uvY, p.zx, alongRoot * rootX);
+  uvZ = mix(uvZ, p.yx, alongRoot * rootX);
+#endif
+vec4 Xc = texture2D(uShellColor, uvX);
+vec4 Yc = texture2D(uShellColor, uvY);
+vec4 Zc = texture2D(uShellColor, uvZ);
+vec4 Xn = texture2D(uShellDetail, uvX);
+vec4 Yn = texture2D(uShellDetail, uvY);
+vec4 Zn = texture2D(uShellDetail, uvZ);
+vec4 surfaceColor = Xc * weights.x + Yc * weights.y + Zc * weights.z;
+vec4 surfaceDetail = Xn * weights.x + Yn * weights.y + Zn * weights.z;
+vec2 ax = Xn.rg * 2.0 - 1.0, ay = Yn.rg * 2.0 - 1.0, az = Zn.rg * 2.0 - 1.0;
+vec3 forestDelta = vec3(0.0, ax.y, ax.x) * weights.x +
+                   vec3(ay.x, 0.0, ay.y) * weights.y +
+                   vec3(az.x, az.y, 0.0) * weights.z;
+float mossMask = forestNoise(vForestWorld.xz * 7.9 + vForestWorld.y * 2.7) * 0.64 +
+              forestNoise(vForestWorld.xz * 16.3 - vForestWorld.y * 3.4) * 0.36;
+float moss = smoothstep(0.54, 0.82, mossMask + 0.18 * worldNormal.y);
+float wash = 0.81 + vForestData.x * 0.34;
+float forestRoughness = surfaceColor.a;
+float forestAO = mix(0.53, 1.0, surfaceDetail.a) * vForestData.z;
+#ifdef FOREST_BARK
+  moss *= (1.0 - smoothstep(0.18, 0.65, vForestData.y)) * 0.86;
+  vec3 woody = surfaceColor.rgb * vec3(1.12, 1.05, 0.94);
+  float endGrain = smoothstep(0.92, 0.995, vForestData.y) * pow(max(worldNormal.y, 0.0), 7.0);
+  float rings = 0.78 + 0.22 * sin(length(fract(p.xz + 0.27) - 0.5) * 148.0 + mossMask * 5.1);
+  woody = mix(woody, surfaceColor.rgb * 0.6 + vec3(0.16, 0.105, 0.055) * rings, endGrain * 0.8);
+  float reliefAmount = 0.98;
+  diffuseColor.rgb *= mix(woody, woody * vec3(0.69, 1.20, 0.56) + vec3(0.014, 0.033, 0.006), moss) * wash;
+#else
+  float reliefAmount = 0.85;
+  vec3 rocky = surfaceColor.rgb * vec3(1.23, 1.19, 0.96);
+  diffuseColor.rgb *= mix(rocky, rocky * vec3(0.73, 1.11, 0.60) + vec3(0.013, 0.034, 0.005), moss * 0.8) * wash;
+  forestRoughness = max(0.55, forestRoughness);
+#endif
+`;
+
+const LIGHT_MODULATION = `
+#include <aomap_fragment>
+float contactOcclusion = forestContact();
+float canopy = forestNoise(vForestWorld.xz * 1.13 + vForestWorld.y * 0.37);
+canopy = mix(canopy, forestNoise(vForestWorld.xz * 3.5 - vForestWorld.y * 0.48), 0.34);
+float skyOpening = mix(0.28, 1.08, smoothstep(0.34, 0.63, canopy));
+reflectedLight.indirectDiffuse *= forestAO * (1.0 - contactOcclusion * 0.78);
+reflectedLight.indirectSpecular *= mix(forestAO, 1.0, 0.25);
+reflectedLight.directDiffuse *= skyOpening * (1.0 - contactOcclusion * 0.58);
+reflectedLight.directSpecular *= skyOpening;
+`;
+
+export function createContactField() {
+  return {
+    tires: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, -10, 0, 0)) },
+    body: { value: new THREE.Vector4(0, -10, 0, 0) },
+  };
+}
+
+export function createForestMaterial(kind, textures, contacts) {
+  const isGround = kind === 'ground';
+  const material = new THREE.MeshStandardMaterial({
+    name: 'Forest ' + kind,
+    color: 0xffffff,
+    roughness: 0.86,
+    metalness: 0,
+  });
+  material.customProgramCacheKey = () => 'forest-v1-' + kind;
+  material.onBeforeCompile = shader => {
+    shader.uniforms.uTireContacts = contacts.tires;
+    shader.uniforms.uUnderbodyContact = contacts.body;
+    let packHeader = '';
+    const packs = isGround ? ['Soil', 'Litter', 'Mud'] : ['Shell'];
+    for (const label of packs) {
+      packHeader += 'uniform sampler2D u' + label + 'Color;\nuniform sampler2D u' + label + 'Detail;\n';
+      const source = isGround ? label.toLowerCase() : kind;
+      shader.uniforms['u' + label + 'Color'] = { value: textures[source].color };
+      shader.uniforms['u' + label + 'Detail'] = { value: textures[source].detail };
+    }
+    if (kind === 'bark') packHeader += '#define FOREST_BARK\n';
+    shader.vertexShader = VERTEX_HEADER + '\n' + shader.vertexShader.replace('#include <begin_vertex>', VERTEX_FIELDS);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + packHeader + COMMON)
+      .replace('#include <map_fragment>', isGround ? TERRAIN_MAPS : SHELL_MAPS)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = forestRoughness;')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' +
+        'vec3 viewDelta = (viewMatrix * vec4(forestDelta, 0.0)).xyz;\n' +
+        'viewDelta -= normal * dot(normal, viewDelta);\nnormal = normalize(normal + reliefAmount * viewDelta);')
+      .replace('#include <aomap_fragment>', LIGHT_MODULATION)
+      .replace('#include <opaque_fragment>', 'outgoingLight *= 1.0 - 0.79 * contactOcclusion;\n#include <opaque_fragment>');
+  };
+  return material;
+}
+
+export function createStreamMaterial(clock, reflection, ripples) {
+  const water = new THREE.MeshPhysicalMaterial({
+    name: 'Reflective shallow water',
+    color: new THREE.Color('#60786a'),
+    roughness: 0.12,
+    metalness: 0.11,
+    ior: 1.333,
+    transparent: true,
+    opacity: 0.29,
+    depthWrite: false,
+    envMapIntensity: 2.05,
+  });
+  water.customProgramCacheKey = () => 'forest-stream-v1';
+  water.onBeforeCompile = shader => {
+    shader.uniforms.uWaterClock = clock;
+    shader.uniforms.uWake = ripples;
+    shader.uniforms.uCreekProjection = reflection.projection;
+    shader.uniforms.uCreekReflection = reflection.texture;
+    shader.uniforms.uReflectionReady = reflection.ready;
+    shader.vertexShader = 'varying vec3 vCreek;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nvCreek = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = 'uniform float uWaterClock;\nvarying vec3 vCreek;\n' +
+      'uniform vec4 uWake[12];\nuniform mat4 uCreekProjection;\nuniform sampler2D uCreekReflection;\nuniform float uReflectionReady;\n' +
+      shader.fragmentShader
+      .replace('#include <normal_fragment_maps>', `
+#include <normal_fragment_maps>
+float a = dot(vCreek.xz, vec2(11.0, 26.0)) - 1.28*uWaterClock;
+float b = dot(vCreek.xz, vec2(-16.0, 39.0)) + 1.12*uWaterClock;
+float c = dot(vCreek.xz, vec2(38.0, 10.0)) + 0.91*uWaterClock;
+vec3 ripple = vec3(0.035*cos(a) - 0.019*cos(b) + 0.022*cos(c),
+                   0.0, 0.052*cos(a) + 0.030*cos(b) + 0.007*cos(c));
+float wakeHighlight = 0.0;
+for (int i = 0; i < 12; i++) {
+  vec4 wavelet = uWake[i];
+  if (wavelet.w < 0.001) continue;
+  vec2 reach = vCreek.xz - wavelet.xy;
+  float distanceFromDrop = length(reach);
+  float offset = distanceFromDrop - (0.014 + wavelet.z * 0.32);
+  float localized = exp(-abs(offset) * 94.0) * exp(-3.25 * wavelet.z) * wavelet.w;
+  ripple.xz += reach / max(distanceFromDrop, 0.007) * sin(offset * 119.0) * localized * 0.18;
+  wakeHighlight += localized * 0.14;
+}
+vec3 wave = normalize(vec3(0.0, 1.0, 0.0) + ripple);
+normal = normalize((viewMatrix * vec4(wave, 0.0)).xyz);
+float incidence = clamp(dot(wave, normalize(cameraPosition - vCreek)), 0.0, 1.0);
+float fresnel = 0.0204 + 0.9796 * pow(1.0 - incidence, 5.0);
+diffuseColor.a = clamp(0.16 + 1.60 * fresnel, 0.18, 0.66);
+`)
+      .replace('#include <opaque_fragment>', `
+vec4 mirrored = uCreekProjection * vec4(vCreek, 1.0);
+vec2 projectedUv = mirrored.xy / max(abs(mirrored.w), 0.001) + ripple.xz * 0.063;
+vec2 margin = min(projectedUv, vec2(1.0) - projectedUv);
+float valid = smoothstep(0.0, 0.045, min(margin.x, margin.y)) * step(0.001, mirrored.w);
+vec3 mirroredLight = texture2D(uCreekReflection, projectedUv).rgb;
+outgoingLight = mix(outgoingLight, mirroredLight * vec3(0.85, 0.97, 0.88),
+                    uReflectionReady * valid * (0.30 + 0.63 * fresnel));
+outgoingLight += vec3(0.44, 0.50, 0.40) * min(0.22, wakeHighlight);
+#include <opaque_fragment>
+`);
+  };
+  return water;
+}
+

@@ -1,0 +1,356 @@
+{
+  "freeSpin": [
+    {
+      "wheel": "FL",
+      "surface": "air",
+      "rpm": 405,
+      "loadN": 0,
+      "forceN": 0,
+      "torqueNm": 0,
+      "slip": 0
+    },
+    {
+      "wheel": "FR",
+      "surface": "air",
+      "rpm": 405,
+      "loadN": 0,
+      "forceN": 0,
+      "torqueNm": 0,
+      "slip": 0
+    },
+    {
+      "wheel": "RL",
+      "surface": "air",
+      "rpm": 405,
+      "loadN": 0,
+      "forceN": 0,
+      "torqueNm": 0,
+      "slip": 0
+    },
+    {
+      "wheel": "RR",
+      "surface": "air",
+      "rpm": 405,
+      "loadN": 0,
+      "forceN": 0,
+      "torqueNm": 0,
+      "slip": 0
+    }
+  ],
+  "freeReverse": [
+    {
+      "wheel": "FL",
+      "surface": "air",
+      "rpm": -252,
+      "loadN": 0,
+      "forceN": 0,
+      "torqueNm": 0,
+      "slip": 0
+    },
+    {
+      "wheel": "FR",
+      "surface": "air",
+      "rpm": -252,
+      "loadN": 0,
+      "forceN": 0,
+      "torqueNm": 0,
+      "slip": 0
+    },
+    {
+      "wheel": "RL",
+      "surface": "air",
+      "rpm": -252,
+      "loadN": 0,
+      "forceN": 0,
+      "torqueNm": 0,
+      "slip": 0
+    },
+    {
+      "wheel": "RR",
+      "surface": "air",
+      "rpm": -252,
+      "loadN": 0,
+      "forceN": 0,
+      "torqueNm": 0,
+      "slip": 0
+    }
+  ],
+  "oneWheelUp": [
+    {
+      "wheel": "FL",
+      "surface": "air",
+      "rpm": 331,
+      "loadN": 0,
+      "forceN": 0,
+      "torqueNm": 0.025,
+      "slip": 0
+    },
+    {
+      "wheel": "FR",
+      "surface": "soil",
+      "rpm": 271,
+      "loadN": 7.2,
+      "forceN": 8.3,
+      "torqueNm": 0.458,
+      "slip": 0.448
+    },
+    {
+      "wheel": "RL",
+      "surface": "soil",
+      "rpm": 138,
+      "loadN": 14.36,
+      "forceN": 9.61,
+      "torqueNm": 0.598,
+      "slip": 0.076
+    },
+    {
+      "wheel": "RR",
+      "surface": "soil",
+      "rpm": 280,
+      "loadN": 6.34,
+      "forceN": 7.68,
+      "torqueNm": 0.454,
+      "slip": 0.483
+    }
+  ],
+  "frontAxleUp": [
+    {
+      "wheel": "FL",
+      "surface": "air",
+      "rpm": 288,
+      "loadN": 0,
+      "forceN": 0,
+      "torqueNm": 0.04,
+      "slip": 0
+    },
+    {
+      "wheel": "FR",
+      "surface": "air",
+      "rpm": 288,
+      "loadN": 0,
+      "forceN": 0,
+      "torqueNm": 0.04,
+      "slip": 0
+    },
+    {
+      "wheel": "RL",
+      "surface": "soil",
+      "rpm": 135,
+      "loadN": 8.66,
+      "forceN": 10.34,
+      "torqueNm": 0.598,
+      "slip": 0.629
+    },
+    {
+      "wheel": "RR",
+      "surface": "soil",
+      "rpm": 135,
+      "loadN": 8.66,
+      "forceN": 10.34,
+      "torqueNm": 0.598,
+      "slip": 0.629
+    }
+  ],
+  "splitSurface": [
+    {
+      "wheel": "FL",
+      "surface": "mud",
+      "rpm": 342,
+      "loadN": 2.81,
+      "forceN": 2.27,
+      "torqueNm": 0.256,
+      "slip": 0.597
+    },
+    {
+      "wheel": "FR",
+      "surface": "rock",
+      "rpm": 218,
+      "loadN": 2.82,
+      "forceN": 3.9,
+      "torqueNm": 0.329,
+      "slip": 0.304
+    },
+    {
+      "wheel": "RL",
+      "surface": "mud",
+      "rpm": 275,
+      "loadN": 10.31,
+      "forceN": 7.98,
+      "torqueNm": 0.466,
+      "slip": 0.568
+    },
+    {
+      "wheel": "RR",
+      "surface": "rock",
+      "rpm": 114,
+      "loadN": 10.31,
+      "forceN": 9.67,
+      "torqueNm": 0.598,
+      "slip": 0.084
+    }
+  ],
+  "step32": {
+    "travelM": 1.469,
+    "peakRearN": 25.76,
+    "atEdge": [
+      {
+        "wheel": "FL",
+        "surface": "wood",
+        "rpm": 301,
+        "loadN": 2.14,
+        "forceN": 3.38,
+        "torqueNm": 0.282,
+        "slip": 0.519
+      },
+      {
+        "wheel": "FR",
+        "surface": "wood",
+        "rpm": 342,
+        "loadN": 0.13,
+        "forceN": 0.42,
+        "torqueNm": 0.282,
+        "slip": 0.529
+      },
+      {
+        "wheel": "RL",
+        "surface": "soil",
+        "rpm": 112,
+        "loadN": 6.55,
+        "forceN": 12.88,
+        "torqueNm": 0.598,
+        "slip": 0.297
+      },
+      {
+        "wheel": "RR",
+        "surface": "soil",
+        "rpm": 112,
+        "loadN": 4.54,
+        "forceN": 12.88,
+        "torqueNm": 0.598,
+        "slip": 0.315
+      }
+    ]
+  },
+  "step42": {
+    "travelM": 1.466,
+    "peakRearN": 26.17,
+    "atEdge": [
+      {
+        "wheel": "FL",
+        "surface": "wood",
+        "rpm": 245,
+        "loadN": 2.52,
+        "forceN": 6.4,
+        "torqueNm": 0.37,
+        "slip": 0.496
+      },
+      {
+        "wheel": "FR",
+        "surface": "wood",
+        "rpm": 312,
+        "loadN": 0.51,
+        "forceN": 1.65,
+        "torqueNm": 0.37,
+        "slip": 0.51
+      },
+      {
+        "wheel": "RL",
+        "surface": "soil",
+        "rpm": 112,
+        "loadN": 8.54,
+        "forceN": 13.09,
+        "torqueNm": 0.598,
+        "slip": 0.254
+      },
+      {
+        "wheel": "RR",
+        "surface": "soil",
+        "rpm": 112,
+        "loadN": 6.52,
+        "forceN": 13.09,
+        "torqueNm": 0.598,
+        "slip": 0.266
+      }
+    ]
+  },
+  "step80": {
+    "travelM": 0.034,
+    "peakRearN": 25.8,
+    "atEdge": [
+      {
+        "wheel": "FL",
+        "surface": "soil",
+        "rpm": 262,
+        "loadN": 3.89,
+        "forceN": 2.81,
+        "torqueNm": 0.261,
+        "slip": 0.52
+      },
+      {
+        "wheel": "FR",
+        "surface": "soil",
+        "rpm": 262,
+        "loadN": 4.86,
+        "forceN": 2.81,
+        "torqueNm": 0.261,
+        "slip": 0.52
+      },
+      {
+        "wheel": "RL",
+        "surface": "soil",
+        "rpm": 97,
+        "loadN": 6.19,
+        "forceN": 12.9,
+        "torqueNm": 0.598,
+        "slip": 0.411
+      },
+      {
+        "wheel": "RR",
+        "surface": "soil",
+        "rpm": 97,
+        "loadN": 7.35,
+        "forceN": 12.9,
+        "torqueNm": 0.598,
+        "slip": 0.411
+      }
+    ]
+  },
+  "fence": [
+    {
+      "wheel": "FL",
+      "surface": "soil",
+      "rpm": -2,
+      "loadN": 11.63,
+      "forceN": 7.82,
+      "torqueNm": 0.458,
+      "slip": 0.004
+    },
+    {
+      "wheel": "FR",
+      "surface": "soil",
+      "rpm": -2,
+      "loadN": 11.8,
+      "forceN": 7.96,
+      "torqueNm": 0.463,
+      "slip": 0.013
+    },
+    {
+      "wheel": "RL",
+      "surface": "soil",
+      "rpm": -2,
+      "loadN": 8.13,
+      "forceN": 6.02,
+      "torqueNm": 0.353,
+      "slip": 0.004
+    },
+    {
+      "wheel": "RR",
+      "surface": "soil",
+      "rpm": -2,
+      "loadN": 8.3,
+      "forceN": 6.16,
+      "torqueNm": 0.358,
+      "slip": 0.013
+    }
+  ]
+}
