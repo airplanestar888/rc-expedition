@@ -16,8 +16,13 @@
       <div class="wordmark">RC EXPEDITION</div>
       <div class="subheading">Forest Afternoon</div>
     </div>
+    <nav class="maps" aria-label="Map">
+      <a href="./" data-map="track">1 Track</a>
+      <a href="?flags" data-map="flags">2 Flags</a>
+      <a href="?technical" data-map="forest">3 Forest</a>
+    </nav>
     <div class="reposition">
-      <button id="sound" type="button" aria-pressed="false">Sound off</button>
+      <button id="sound" type="button" aria-pressed="true">Sound on</button>
       <button id="camera" type="button">Close view</button>
       <details id="menu"><summary aria-label="Settings">☰</summary>
       <div class="settings">
@@ -41,11 +46,21 @@
         <input id="volume" type="range" min="0" max="100" value="70" title="Master volume">
         <button type="button" id="download-log">Download drive log</button>
         <small>L · Toggle drive log</small>
-        <a href="?technical" id="mode">Try the technical trail</a>
       </div>
       </details>
     </div>
   </header>
+  <div id="course" class="course" aria-live="off" hidden></div>
+  <dialog id="finish" class="finish" aria-labelledby="finish-title">
+    <div id="finish-stage" class="finish-stage"></div>
+    <h2 id="finish-title"></h2>
+    <div id="finish-time" class="finish-time"></div>
+    <p id="finish-note"></p>
+    <div class="finish-actions">
+      <button id="replay" type="button">Play again</button>
+      <a id="next-stage" href="./">Next stage</a>
+    </div>
+  </dialog>
   <div class="bottom">
     <section class="speed-block" aria-label="Vehicle speed">
       <div class="micro">Ground speed</div>

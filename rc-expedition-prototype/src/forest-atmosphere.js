@@ -4,6 +4,40 @@ import * as THREE from 'three';
 export const FOREST_SUN = new THREE.Vector3(5.4, 5.1, -6.3);
 const SUN_VECTOR = FOREST_SUN.clone().normalize();
 
+// Haze is olive in the shade and turns gold towards the sun. The distant
+// stand uses the same function, so far trees dissolve into their background.
+const HAZE_SHADE = new THREE.Color(0.170, 0.190, 0.112);
+export const HAZE_GLSL = `
+vec3 forestHaze(vec3 direction) {
+  float toward = max(dot(direction, vec3(${SUN_VECTOR.toArray().map(v => v.toFixed(5)).join(', ')})), 0.0);
+  return vec3(${HAZE_SHADE.toArray().map(v => v.toFixed(4)).join(', ')}) + vec3(0.74, 0.50, 0.215) * toward * toward * (0.45 + 0.55 * toward);
+}
+`;
+THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vFogRay;\n#endif';
+THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n vFogRay = mvPosition.xyz * mat3(viewMatrix);\n#endif';
+THREE.ShaderChunk.fog_pars_fragment = `
+#ifdef USE_FOG
+  uniform vec3 fogColor;
+  varying vec3 vFogRay;
+  #ifdef FOG_EXP2
+    uniform float fogDensity;
+  #else
+    uniform float fogNear;
+    uniform float fogFar;
+  #endif
+  ${HAZE_GLSL}
+#endif`;
+THREE.ShaderChunk.fog_fragment = `
+#ifdef USE_FOG
+  float fogDistance = length(vFogRay);
+  #ifdef FOG_EXP2
+    float fogFactor = 1.0 - exp(-fogDensity * fogDensity * fogDistance * fogDistance);
+  #else
+    float fogFactor = smoothstep(fogNear, fogFar, fogDistance);
+  #endif
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, forestHaze(vFogRay / max(fogDistance, 0.001)), fogFactor);
+#endif`;
+
 const vertex = `
 varying vec3 vWorld;
 void main() {
@@ -70,7 +104,7 @@ export function createAtmosphere(scene, terrain) {
   group.name = 'Low-density sunlight shafts';
   scene.add(group);
   const time = { value: 0 };
-  const shafts = [
+  const shafts = terrain.shafts ?? [
     [-2.62, 1.35, 0.31, 5.8, 0.52],
     [-2.20, 0.51, 0.11, 5.5, 0.24],
     [-1.55, -1.19, 0.31, 6.2, 0.54],
@@ -98,7 +132,7 @@ export function createAtmosphere(scene, terrain) {
     group.add(cone);
     probes.push({ mesh: cone, bottom: new THREE.Vector3(x, floor, z), radius, length, brightness });
   }
-  scene.fog = new THREE.FogExp2('#dbc598', .068);
+  scene.fog = new THREE.FogExp2(HAZE_SHADE, 0.066);
   return {
     update(dt) { time.value += dt; },
     quality(high) { group.children.forEach((shaft, i) => { shaft.visible = high || i === 0 || i === 2 || i === 4; }); },

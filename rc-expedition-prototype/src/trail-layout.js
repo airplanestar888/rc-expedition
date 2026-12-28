@@ -149,17 +149,7 @@ export function fitHikingTerrain(asset) {
   });
 }
 
-export function mountFootbridge(world, terrain, relaxed = false) {
-  const width = relaxed ? 1.64 : BRIDGE_WIDTH;
-  const group = new THREE.Group();
-  group.name = 'Woodland Footbridge';
-  const register = desc => terrain.solid.set(world.createCollider(desc.setFriction(0.87)).handle, 'Woodland_Footbridge');
-  const vertices = BRIDGE_PROFILE.flatMap(([z, y]) => [BRIDGE_X - width / 2, y, z, BRIDGE_X + width / 2, y, z]);
-  const triangles = [0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5, 4, 6, 5, 5, 6, 7];
-  register(RAPIER.ColliderDesc.trimesh(Float32Array.from(vertices), Uint32Array.from(triangles),
-    RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES));
-
-  const colors = ['#796247', '#877052', '#715b45', '#8d7558', '#806c54'].map(value => new THREE.Color(value));
+export function timberMaterial() {
   const timber = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92 });
   timber.onBeforeCompile = shader => {
     shader.vertexShader = 'varying vec3 vTimber;\n' + shader.vertexShader.replace('#include <begin_vertex>',
@@ -174,6 +164,21 @@ export function mountFootbridge(world, terrain, relaxed = false) {
       float bands = sin(vTimber.z * 153.0 + sin(vTimber.x * 23.0 + vTimber.z * 31.0) * 1.18);
       diffuseColor.rgb *= (0.94 + bands * 0.08 + fibres * 0.07) * vec3(1.16, 0.99, 0.83);`);
   };
+  return timber;
+}
+
+export function mountFootbridge(world, terrain, relaxed = false) {
+  const width = relaxed ? 1.64 : BRIDGE_WIDTH;
+  const group = new THREE.Group();
+  group.name = 'Woodland Footbridge';
+  const register = desc => terrain.solid.set(world.createCollider(desc.setFriction(0.87)).handle, 'Woodland_Footbridge');
+  const vertices = BRIDGE_PROFILE.flatMap(([z, y]) => [BRIDGE_X - width / 2, y, z, BRIDGE_X + width / 2, y, z]);
+  const triangles = [0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5, 4, 6, 5, 5, 6, 7];
+  register(RAPIER.ColliderDesc.trimesh(Float32Array.from(vertices), Uint32Array.from(triangles),
+    RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES));
+
+  const colors = ['#796247', '#877052', '#715b45', '#8d7558', '#806c54'].map(value => new THREE.Color(value));
+  const timber = timberMaterial();
   const plankCount = 37;
   const start = BRIDGE_PROFILE[0][0], end = BRIDGE_PROFILE.at(-1)[0];
   const stride = (end - start) / plankCount;

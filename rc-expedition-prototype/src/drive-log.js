@@ -17,7 +17,9 @@ export function areaAt(x, z) {
 }
 
 export class DriveLog {
-  constructor(relaxed, send = null) {
+  constructor(relaxed, send = null, road = null) {
+    this.areaAt = road?.area ?? areaAt;
+    this.offsetAt = road?.distance ?? loopDistance;
     this.relaxed = relaxed;
     this.send = send;
     this.rows = [];
@@ -75,8 +77,8 @@ export class DriveLog {
     const row = {
       run:this.run, site:this.site, t:round(this.tick*STEP), wallMs:Math.round(performance.now()), frameMs:this.frameMs,
       event, keys, gas:round(cmd.throttle||0), turn:round(cmd.turn||0), brake:!!cmd.brake, slow:!!cmd.crawl,
-      x:round(x), y:round(y), z:round(z), area:this.relaxed?areaAt(x,z):this.site,
-      offset:this.relaxed?round(loopDistance(x,z)):null, heading:heading(forward), camera:this.cameraYaw,
+      x:round(x), y:round(y), z:round(z), area:this.relaxed?this.areaAt(x,z):this.site,
+      offset:this.relaxed?round(this.offsetAt(x,z)):null, heading:heading(forward), camera:this.cameraYaw,
       pitch:degrees(Math.asin(MathUtils.clamp(forward.y,-1,1))),
       roll:degrees(Math.asin(MathUtils.clamp(left.y,-1,1))), upright:round(1-2*(q.x*q.x+q.z*q.z)),
       steer:degrees(car.steer), speed:round(delta.dot(forward)), lateral:round(-delta.dot(left)),

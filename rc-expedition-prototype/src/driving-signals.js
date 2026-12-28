@@ -40,6 +40,7 @@ export class DrivingSignals {
     let steerMotion = 0;
     let suspension = 0;
     let immersion = 0;
+    let submerged = 0;
 
     const wheels = current.wheels.map((wheel, index) => {
       const prev = previous[index];
@@ -74,14 +75,16 @@ export class DrivingSignals {
       suspension = Math.max(suspension, impact);
       steerMotion = Math.max(steerMotion, Math.abs(wheel.steering - prev.steering) / dt);
       immersion += Number(surface === 'water');
+      const depth = surface === 'water' ? saturate(wheel.depth / 0.060) : 0;
+      submerged += depth / 4;
       Object.assign(prev, { spin: wheel.spin, stroke: wheel.length, surface, contact: wheel.contact, steering: wheel.steering });
-      return { surface, contact: wheel.contact, spin: rollingSpeed, speed: supported, slip, load, splash,
+      return { surface, contact: wheel.contact, spin: rollingSpeed, speed: supported, slip, load, splash, depth,
         point: point ? { x: point.x, y: point.y, z: point.z } : null,
         heading: { x: this.heading.x, z: this.heading.z }, sideways };
     });
 
     return { wheels, speed, wheelSpeed: totalSpin / 4, throttle: Math.abs(input.throttle || 0),
-      load: totalLoad / 4, slip: totalSlip / 4, servo: steerMotion, suspension, immersion };
+      load: totalLoad / 4, slip: totalSlip / 4, servo: steerMotion, suspension, immersion, submerged };
   }
 }
 

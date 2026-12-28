@@ -7,7 +7,7 @@
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "node tests/drive.mjs && node tests/forest-loop.mjs && node tests/wheels.mjs",
+    "test": "node tests/drive.mjs && node tests/forest-loop.mjs && node tests/wheels.mjs && node tests/road.mjs && node tests/stages.mjs",
     "test:trace": "node tests/drive-trace.mjs",
     "test:browser": "node tests/browser.mjs",
     "record": "node tests/browser.mjs --record",

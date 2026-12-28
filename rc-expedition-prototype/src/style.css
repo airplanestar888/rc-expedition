@@ -103,3 +103,30 @@ summary { list-style: none; padding: 7px 11px; }
   .touch button:nth-child(3) { margin-left: auto; font-size: 13px; }
 }
 #drive-log { position:fixed; left:16px; top:85px; padding:12px; background:#0b110de0; color:#fff0c6; border-radius:8px; pointer-events:none; max-width:95vw; white-space:pre-wrap; font:12px/1.55 Consolas,monospace; }
+
+.maps { pointer-events: auto; display: flex; gap: 3px; margin-left: auto; padding: 3px; border-radius: 24px; border: 1px solid #ffffff42; background: #14191277; backdrop-filter: blur(14px); }
+.maps a { padding: 6px 14px; border-radius: 20px; color: #fff7e5; font-size: 13px; text-decoration: none; }
+.maps a:hover { background: #ffffff1f; }
+.maps a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.maps a[aria-current] { background: #ffd398; color: #231a0d; font-weight: 600; }
+.course { position: fixed; top: 74px; left: 50%; transform: translateX(-50%); padding: 7px 16px; border-radius: 20px; background: #14191299; color: #fff7e5; font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.clean .course { display: none; }
+@media (max-width: 760px) {
+  .top { flex-wrap: wrap; }
+  .maps { order: 3; margin: 0 auto; }
+  .course { top: 118px; }
+}
+
+.finish { position: fixed; inset: max(84px, 12vh) 0 auto; margin: 0 auto; width: min(370px, calc(100vw - 32px)); height: fit-content; padding: 26px 28px 24px; border: 1px solid #ffffff38; border-radius: 20px; background: #111910f0; color: #fff7e5; text-align: center; box-shadow: 0 18px 60px #0a0f0aa8; z-index: 5; animation: finish-in .35s ease-out; }
+.finish-stage { color: #ffe3b8; font-size: 13px; font-weight: 600; }
+.finish h2 { margin: 6px 0 4px; font-size: 25px; font-weight: 750; }
+.finish-time { font-size: 38px; font-weight: 650; font-variant-numeric: tabular-nums; color: #ffd398; }
+.finish p { margin: 8px 0 20px; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.finish-actions { display: flex; gap: 10px; }
+.finish-actions > * { flex: 1; padding: 11px 14px; border-radius: 24px; font-size: 14px; font-weight: 600; text-decoration: none; border: 1px solid #ffffff42; background: transparent; color: #fff7e5; }
+.finish-actions a { background: #ffd398; border-color: #ffd398; color: #231a0d; }
+.finish-actions a:hover { background: #ffe0b4; }
+.finish-actions > :focus-visible { outline: 2px solid #fff7e5; outline-offset: 3px; }
+@keyframes finish-in { from { opacity: 0; transform: translateY(12px); } }
+@media (prefers-reduced-motion: reduce) { .finish { animation: none; } }
+.course:has(~ .finish[open]) { visibility: hidden; }

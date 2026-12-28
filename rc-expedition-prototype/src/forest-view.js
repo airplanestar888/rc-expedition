@@ -5,6 +5,8 @@ import { growForest } from './forest-foliage.js';
 import { createAtmosphere } from './forest-atmosphere.js';
 import { creekReflection } from './creek-reflection.js';
 import { buildForestMeshes, scatterForest } from './forest-geometry.js';
+import { createBackdrop } from './forest-backdrop.js';
+import { creekDepth } from './creek-depth.js';
 import { createContactField, createForestMaterial, createStreamMaterial } from './forest-materials.js';
 
 async function loadTextureSet(path, anisotropy) {
@@ -42,37 +44,30 @@ export async function createForestView({ renderer, scene, asset, terrain, terrai
   const waveClock = { value: 0 };
   const ripples = { value: Array.from({ length: 12 }, () => new THREE.Vector4()) };
   const reflection = { projection: { value: new THREE.Matrix4() }, texture: { value: null }, ready: { value: 0 } };
+  const hasCreek = terrainInfo.waterStations.length > 0;
+  const creek = hasCreek ? creekDepth(terrain, terrainInfo) : null;
   const materials = {
-    ground: createForestMaterial('ground', textures, contact),
+    ground: createForestMaterial('ground', textures, contact, creek),
     stone: createForestMaterial('stone', textures, contact),
     bark: createForestMaterial('bark', textures, contact),
-    water: createStreamMaterial(waveClock, reflection, ripples),
+    water: hasCreek ? createStreamMaterial(waveClock, reflection, ripples, creek) : null,
   };
   const { visual, trunks, stream } = buildForestMeshes(asset, terrainInfo, materials);
   visual.add(bridge);
   // Continue the treeline beyond the edge of the playable mesh. Keep it
   // out of physics, the reflection pass and the dynamic shadow atlas.
+  let backdrop = null;
   if (terrain.trailMask) {
-    const trees = new THREE.InstancedMesh(new THREE.CylinderGeometry(.13, .39, 14, 7),
-      new THREE.MeshLambertMaterial({color: 0x443a28, map: textures.bark.color}), 125);
-    const tree = new THREE.Object3D();
-    for (let i = 0; i < trees.count; i++) {
-      const a = i * 2.39996;
-      const r = 9.6 + Math.sin(4.41*i) * 1.32 + (i%3)*1.75;
-      tree.position.set(r*Math.cos(a),5.6,r*Math.sin(a)-.5);
-      tree.rotation.z = .14*Math.sin(3.04*i);
-      tree.scale.setScalar(1 + .29*Math.sin(1.98*i));
-      tree.updateMatrix();
-      trees.setMatrixAt(i,tree.matrix);
-    }
-    scene.add(trees);
+    backdrop = createBackdrop({ terrain, info: terrainInfo, trunks, barkMap: textures.bark.color, groundMaterial: materials.ground });
+    scene.add(backdrop.group);
+    scene.background = null;
     const deck = bridge.children[0].material;
     const timberShader = deck.onBeforeCompile;
     deck.onBeforeCompile = shader => {
       timberShader(shader);
       shader.uniforms.bodyShadow = contact.body;
       shader.vertexShader = 'varying vec3 deckPos;\n' + shader.vertexShader.replace('#include <project_vertex>',
-        '#include <project_vertex>\n deckPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;');
+        '#include <project_vertex>\n deckPos = vec3(0.0);\n vec4 deckPoint = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n deckPoint = instanceMatrix * deckPoint;\n#endif\n deckPos = (modelMatrix * deckPoint).xyz;');
       shader.fragmentShader = 'uniform vec4 bodyShadow; varying vec3 deckPos;\n' +
         shader.fragmentShader.replace('#include <opaque_fragment>', `
           vec3 d = (deckPos - bodyShadow.xyz) / vec3(.17,.15,.24);
@@ -80,11 +75,11 @@ export async function createForestView({ renderer, scene, asset, terrain, terrai
           #include <opaque_fragment>`);
     };
   }
-  const reflectionQuality = creekReflection(visual, stream, terrainInfo, reflection, software);
+  const reflectionQuality = stream ? creekReflection(visual, stream, terrainInfo, reflection, software) : () => {};
   const decoration = scatterForest(terrain, terrainInfo, trunks);
   visual.add(decoration.group);
   scene.add(visual);
-  const foliage = await growForest({ visual, terrain, trunks, path, bark: materials.bark, software });
+  const foliage = await growForest({ visual, terrain, trunks, path, bark: materials.bark, software, outer: backdrop?.plants });
   const atmosphere = createAtmosphere(scene, terrain);
 
   const position = new THREE.Vector3();

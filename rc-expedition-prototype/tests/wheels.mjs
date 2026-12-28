@@ -96,6 +96,34 @@ for(const direction of [1,-1]){
   world.free();
 }
 
+// Mud lets the tread sink, costs more pull and slips a little, but the
+// truck must still start from rest in it, both ways, and stop.
+{
+  const drive=(tag,direction)=>{
+    const {world,car,floor,terrain}=rig();
+    terrain.solid.set(floor.handle,tag);
+    for(let i=0;i<120;i++)car.step({brake:true});
+    const mean=key=>car.current.wheels.reduce((sum,w)=>sum+w[key],0)/4;
+    const low=car.current.wheels[0].y+car.current.p.y;
+    for(let i=0;i<270;i++)car.step({throttle:direction});
+    const result={low,speed:Math.abs(car.speed),pull:Math.abs(mean('driveForce')),slip:mean('slip')};
+    for(let i=0;i<180;i++)car.step({});
+    result.rest=Math.abs(car.speed);
+    world.free();
+    return result;
+  };
+  for(const direction of [1,-1]){
+    const soil=drive('ground',direction), mud=drive('Mud',direction);
+    const sink=soil.low-mud.low;
+    assert.ok(sink>.003 && sink<.007,'Tread should sink a few millimetres');
+    assert.ok(mud.speed<soil.speed*.96 && mud.speed>soil.speed*.8);
+    assert.ok(mud.pull>soil.pull+1 && mud.slip>.06 && mud.slip<.3 && soil.slip<.03);
+    assert.ok(mud.rest<.02);
+    report[direction>0?'mud':'mudReverse']={sinkMm:+(sink*1000).toFixed(1),speed:+mud.speed.toFixed(2),
+      soilSpeed:+soil.speed.toFixed(2),pullN:+mud.pull.toFixed(2),slip:+mud.slip.toFixed(2)};
+  }
+}
+
 // Start 23 cm from a ledge, with the front tire leading edge only 26 mm away.
 for(const step of [.032,.042,.080]){
   const {world,car}=rig({step,distance:.23,name:'Forest_Proxy_Stump_01'});
@@ -128,5 +156,5 @@ for(const step of [.032,.042,.080]){
   world.free();
 }
 await writeFile(new URL('../review/wheel-results.json',import.meta.url), JSON.stringify(report,null,2)+'\n');
-console.log('4WD tests passed',report.oneWheelUp,report.step42,report.fence);
+console.log('4WD tests passed',report.oneWheelUp,report.mud,report.mudReverse,report.step42,report.fence);
 

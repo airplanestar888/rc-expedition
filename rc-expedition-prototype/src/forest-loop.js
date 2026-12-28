@@ -98,6 +98,10 @@ export function fitForestLoop(asset) {
 // Lightweight paper markers like a homemade RC course. The soft flags
 // stand outside the wheel line and do not act as collision barriers.
 export function makeTrailFlags(terrain) {
+  return makeFlags(terrain, loopPins());
+}
+
+function loopPins() {
   const pins = [[-2.72, 1.13], [-1.20, 1.13], [-2.72, -1.14], [-1.20, -1.14],
     [1.14, -2.13], [2.66, -2.13], [1.14, 0.04], [2.66, 0.04]];
   for (const side of [-1, 1]) {
@@ -107,6 +111,10 @@ export function makeTrailFlags(terrain) {
       pins.push([-0.03 + Math.sin(angle) * 2.64, -0.42 + side * (2.51 + 2.38 * Math.cos(angle))]);
     }
   }
+  return pins;
+}
+
+export function makeFlags(terrain, pins) {
   const group = new THREE.Group();
   const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.006, 0.009, 0.36, 7),
     new THREE.MeshStandardMaterial({ color: 0xb98f5c }), pins.length);

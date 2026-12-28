@@ -155,40 +155,54 @@
     {
       "wheel": "FL",
       "surface": "mud",
-      "rpm": 342,
-      "loadN": 2.81,
-      "forceN": 2.27,
-      "torqueNm": 0.256,
-      "slip": 0.597
+      "rpm": 363,
+      "loadN": 3.13,
+      "forceN": 2.53,
+      "torqueNm": 0.158,
+      "slip": 0.721
     },
     {
       "wheel": "FR",
       "surface": "rock",
-      "rpm": 218,
-      "loadN": 2.82,
-      "forceN": 3.9,
-      "torqueNm": 0.329,
-      "slip": 0.304
+      "rpm": 230,
+      "loadN": 2.7,
+      "forceN": 3.76,
+      "torqueNm": 0.323,
+      "slip": 0.388
     },
     {
       "wheel": "RL",
       "surface": "mud",
-      "rpm": 275,
-      "loadN": 10.31,
-      "forceN": 7.98,
+      "rpm": 274,
+      "loadN": 10.44,
+      "forceN": 8.07,
       "torqueNm": 0.466,
-      "slip": 0.568
+      "slip": 0.674
     },
     {
       "wheel": "RR",
       "surface": "rock",
-      "rpm": 114,
-      "loadN": 10.31,
-      "forceN": 9.67,
+      "rpm": 99,
+      "loadN": 10.01,
+      "forceN": 9.78,
       "torqueNm": 0.598,
-      "slip": 0.084
+      "slip": 0.097
     }
   ],
+  "mud": {
+    "sinkMm": 5,
+    "speed": 1.36,
+    "soilSpeed": 1.47,
+    "pullN": 2.45,
+    "slip": 0.13
+  },
+  "mudReverse": {
+    "sinkMm": 5,
+    "speed": 0.81,
+    "soilSpeed": 0.92,
+    "pullN": 2.38,
+    "slip": 0.2
+  },
   "step32": {
     "travelM": 1.469,
     "peakRearN": 25.76,

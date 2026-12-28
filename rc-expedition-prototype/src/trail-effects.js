@@ -37,7 +37,11 @@ void main() {
   if (vKind > 0.5 && vKind < 2.5) {
     alpha = pow(max(0.0, 1.0 - r), 0.54);
     float gloss = pow(max(0.0, 1.0 - 1.77 * dot(d + vec2(0.28, 0.31), d + vec2(0.28, 0.31))), 3.0);
-    tint *= 0.77 + gloss * (vKind > 1.5 ? 1.4 : 0.52);
+    // Droplets are clear in the middle, with a bright rim and one glint.
+    if (vKind > 1.5) {
+      alpha *= clamp(0.16 + 0.42 * r + gloss, 0.0, 1.0);
+      tint *= 0.62 + gloss * 1.5;
+    } else tint *= 0.77 + gloss * 0.52;
   }
   gl_FragColor = vec4(tint, vAlpha * alpha);
   #include <tonemapping_fragment>
@@ -113,7 +117,7 @@ export class TrailEffects {
     p.vy = (kind === 0 ? 0.075 + r() * 0.21 : 0.25 + r() * 0.85) * scale;
     p.kind = kind;
     p.life = p.max = kind === 0 ? 0.43 + r() * 0.55 : 0.32 + r() * 0.26;
-    p.radius = kind === 0 ? 0.027 + r() * 0.025 : 0.005 + r() * 0.011;
+    p.radius = kind === 0 ? 0.027 + r() * 0.025 : kind === 2 ? 0.0035 + r() * r() * 0.008 : 0.005 + r() * 0.011;
     p.opacity = kind === 0 ? 0.17 + intensity * 0.16 : 0.61 + intensity * 0.25;
     if (kind === 0) {
       this.totals.dust++;

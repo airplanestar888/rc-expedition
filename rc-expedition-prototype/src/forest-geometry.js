@@ -8,12 +8,16 @@ const down = new THREE.Vector3(0, -1, 0);
 
 function classify(obj) {
   for (let node = obj; node; node = node.parent) {
-    const name = node.name;
+    // The exporter splits each object by material. Rejoin those pieces here,
+    // otherwise every piece is rounded alone and the trunks open at the seams.
+    const name = node.name.replace(/_Geometry(_\d+)?$/, '');
     if (name === 'Terrain_Study_Section') return { name, group: 'section' };
     if (name.startsWith('Terrain_')) return { name, group: 'ground' };
+    if (name === 'Obstacle_Mud_Basin') return { name, group: 'ground' };
     if (name === 'Water_Stream_Surface') return { name, group: 'water' };
     if (name === 'Water_Riffle_Accents') return { name, group: 'riffle' };
-    if (name.startsWith('Forest_Proxy_') || /Root_Fan|Branch|Windfall|Fallen_Limb/.test(name)) {
+    if (name.startsWith('Forest_Proxy_Rock_')) return { name, group: 'stone' };
+    if (name.startsWith('Forest_Proxy_') || /Root_Fan|Exposed_Root|Branch|Windfall|Fallen_Limb/.test(name)) {
       return { name, group: 'bark' };
     }
     if (name.startsWith('Obstacle_')) return { name, group: 'stone' };
@@ -81,6 +85,7 @@ function hash(x, y) {
 
 function shoreFields(info, x, z) {
   const rows = info.waterStations;
+  if (!rows.length) return { edge: Infinity, wet: 0 };
   let i = 1;
   while (i < rows.length - 1 && rows[i][0] < x) i++;
   const a = rows[i - 1];
@@ -128,7 +133,8 @@ function createGround(parts, info, trunks) {
   for (let i = 0; i < data.pos.length; i += 3) {
     const x = data.pos[i];
     const z = data.pos[i + 2];
-    const path = info.trailMask ? info.trailMask(x, z) : Math.max(smooth(data.color[i / 3], 0.109, 0.208), hikingTrailMask(x, z) * 0.9);
+    const path = info.trailMask ? info.trailMask(x, z) : Math.max(smooth(data.color[i / 3], 0.109, 0.208), hikingTrailMask(x, z) * 0.9,
+      info.routeDistance ? 0.9 * (1 - smooth(info.routeDistance(x, z) + 0.04 * Math.sin(x * 9 + z * 7), 0.22, 0.46)) : 0);
     const { edge, wet } = shoreFields(info, x, z);
     let occlusion = 1;
     for (const tree of trunks) {
@@ -136,7 +142,8 @@ function createGround(parts, info, trunks) {
       occlusion = Math.min(occlusion, 0.67 + 0.33 * smooth(d, tree.radius * 0.65, tree.radius + 0.44));
     }
     const inBed = 1 - smooth(edge, -0.026, 0.08);
-    field.push(path, wet, occlusion, inBed);
+    const mud = info.mudMask?.(x, z) ?? 0;
+    field.push(path, Math.max(wet, mud), occlusion, Math.max(inBed, mud));
   }
   return geometry(data, field);
 }
@@ -243,6 +250,8 @@ function softenShell(part) {
       point.z += Math.sin(angle) * ripple;
       point.toArray(data.pos, i * 3);
     }
+    // Sink the cut foot of a stump so it never shows above sloping ground.
+    if (part.name.includes('Stump_') && point.y < box.min.y + 0.05) data.pos[i * 3 + 1] -= 0.32;
     const rootGrain = trunk ? 1 : (box.max.x - box.min.x > box.max.z - box.min.z ? 0 : 0.33);
     field.push(seed, h, THREE.MathUtils.lerp(0.66, 1.0, smooth(h, 0.0, 0.44)), rootGrain);
   }
@@ -362,9 +371,9 @@ export function buildForestMeshes(asset, info, materials) {
     tile(source, size).forEach((geometry, index) => insert(name + ' ' + (index + 1), geometry, material, shadow));
     source.dispose();
   }
-  const stream = insert('Creek surface', geometry(meshData(byKind('water').flatMap(part => part.meshes))),
-    materials.water, false);
-  stream.renderOrder = 3;
+  const creek = byKind('water').flatMap(part => part.meshes);
+  const stream = creek.length ? insert('Creek surface', geometry(meshData(creek)), materials.water, false) : null;
+  if (stream) stream.renderOrder = 3;
   const section = byKind('section').flatMap(part => part.meshes);
   if (section.length) insert('Cutaway boundary', geometry(meshData(section)), section[0].material, true);
   return { visual, trunks, stream };
@@ -437,7 +446,7 @@ export function scatterForest(terrain, info, trunks) {
     if (counts[variant] >= capacity) continue;
     dummy.position.set(x, y + 0.0025, z);
     dummy.quaternion.setFromUnitVectors(axis, normal).multiply(yaw.setFromAxisAngle(axis, rng() * Math.PI * 2));
-    const size = 0.033 + rng() * rng() * 0.101;
+    const size = 0.027 + rng() * rng() * 0.078;
     dummy.scale.set(size * (0.76 + rng() * 0.35), size, size);
     dummy.updateMatrix();
     const leaf = leaves[variant];

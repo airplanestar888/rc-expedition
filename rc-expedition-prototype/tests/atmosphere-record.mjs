@@ -42,8 +42,9 @@ try {
   await page.goto(origin.href);
   await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 75_000 });
   assert.equal(await page.locator('body').getAttribute('data-ready'), 'true', errors.join('\n'));
-  assert.equal((await sound()).running, false, 'Sound started without interaction');
-  await page.locator('#sound').click();
+  assert.equal(await page.locator('#sound').textContent(), 'Sound on');
+  await page.locator('#menu summary').click();
+  await page.locator('#menu summary').click();
   await page.waitForFunction(() => window.rcProbe.soundStats().running && window.rcProbe.soundStats().peak > .001);
   await page.locator('#volume').evaluate(input => {
     input.value = '76';

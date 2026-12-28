@@ -36,7 +36,9 @@ export function prepareWheel(wheel, demand, unloadedSpeed, radius, brake, relaxe
   if (!relaxed) return demand; // Keep the technical route's Rapier traction settings.
   if (airborne) return 0;
   const reaction = (rim - wheel.roadSpeed) * RIM_MASS / STEP;
-  return clamp(motor + reaction, -wheel.gripLimit, wheel.gripLimit);
+  // Mud only grips by shearing, so the tread has to outrun the ground to pull.
+  const direct = unloadedSpeed ? motor * (1 - wheel.mire) : motor;
+  return clamp(direct + reaction, -wheel.gripLimit, wheel.gripLimit);
 }
 
 export function integrateWheel(wheel, index, car, brake, driving) {

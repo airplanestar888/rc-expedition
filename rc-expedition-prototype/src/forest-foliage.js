@@ -1,6 +1,7 @@
 
 import * as THREE from 'three';
 import { hikingTrailMask, onFootbridge } from './trail-layout.js';
+import { loopDistance } from './forest-loop.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -33,7 +34,7 @@ class PlantBuilder {
     this.indices = [];
   }
 
-  blade({ origin, azimuth, length, spread, rise, droop, contour, atlas, segments = 6, roll = 0, tint, bladeBend = 1 }) {
+  blade({ origin, azimuth, length, spread, rise, droop, contour, atlas, segments = 6, roll = 0, twist = 0, tint, bladeBend = 1 }) {
     const base = this.positions.length / 3;
     const sx = Math.cos(azimuth), sz = Math.sin(azimuth);
     const fx = -sz, fz = sx;
@@ -49,7 +50,7 @@ class PlantBuilder {
         const x = origin[0] + fx * along + sx * (lateral + side * width);
         const z = origin[2] + fz * along + sz * (lateral + side * width);
         const crease = (side ? -Math.sin(t * Math.PI) * width * 0.24 : width * 0.07);
-        this.positions.push(x, origin[1] + y + crease + side * lateral * 0.25, z);
+        this.positions.push(x, origin[1] + y + crease + side * (lateral * 0.25 + width * twist * t), z);
         this.uvs.push(THREE.MathUtils.lerp(left, right, (side + 1) / 2),
           1 - THREE.MathUtils.lerp(bottom, top, t));
         const vein = side === 0 ? 1 : 0.91;
@@ -92,8 +93,8 @@ function fernClump(seed, count) {
   for (let i = 0; i < count; i++) {
     const height = 0.40 + rng() * 0.31;
     plants.blade({ origin: [0, 0.003, 0], azimuth: TAU * i / count + 0.55 * rng(),
-      length: height, spread: 0.80 + rng() * 0.26, rise: 0.97 + rng() * 0.39, droop: 0.59 + rng() * 0.39,
-      contour: () => 0.103, atlas: FERN_UV[i % 3], segments: 7, roll: (rng() - 0.5) * 0.25,
+      length: height, spread: 0.80 + rng() * 0.26, rise: 0.86 + rng() * 0.34, droop: 0.62 + rng() * 0.30,
+      twist: (i % 2 ? 1 : -1) * (0.35 + 0.4 * ((i * 0.618) % 1)), contour: () => 0.103, atlas: FERN_UV[i % 3], segments: 7, roll: (rng() - 0.5) * 0.25,
       tint: [0.86 + rng() * 0.18, 0.98 + rng() * 0.13, 0.78 + rng() * 0.16] });
   }
   return plants.finish();
@@ -103,11 +104,11 @@ function grassClump(seed, blades) {
   const rng = rand(seed);
   const builder = new PlantBuilder();
   for (let i = 0; i < blades; i++) {
-    const length = 0.084 + rng() * 0.205;
+    const length = 0.075 + rng() * 0.19;
     builder.blade({ origin: [(rng() - 0.5) * 0.064, -0.005, (rng() - 0.5) * 0.064],
       azimuth: rng() * TAU, length, spread: 0.38 + rng() * 0.56, rise: 0.91 + rng() * 0.25, droop: 0.13 + rng() * 0.36,
-      contour: t => 0.052 * Math.pow(1 - t, 0.56) + 0.001, atlas: UNIT_UV, segments: 3,
-      roll: (rng() - 0.5) * 0.42, tint: [0.25 + rng() * 0.62, 0.45 + rng() * 0.55, 0.22 + rng() * 0.47] });
+      contour: t => 0.024 * Math.pow(1 - t, 0.6) + 0.001, atlas: UNIT_UV, segments: 2,
+      roll: (rng() - 0.5) * 0.42, tint: [0.52 + rng() * 0.46, 0.60 + rng() * 0.34, 0.36 + rng() * 0.30] });
   }
   return builder.finish();
 }
@@ -158,7 +159,9 @@ function foliageMaterials({ map, color, time, amplitude, alphaCut, sightline }) 
   for (const target of [material, depth]) {
     target.onBeforeCompile = shader => {
       shader.uniforms.uLeafTime = time;
-      shader.uniforms.uLeafWind = { value: amplitude };
+      // The shadow map refreshes only a few times a second while parked. Keep its
+      // leaves still, otherwise their shadows jump instead of swaying.
+      shader.uniforms.uLeafWind = { value: target === depth ? 0 : amplitude };
       shader.vertexShader = WIND_HEADER + shader.vertexShader.replace('#include <begin_vertex>', WIND);
       if (target === material) {
         if (sightline) {
@@ -180,9 +183,13 @@ function foliageMaterials({ map, color, time, amplitude, alphaCut, sightline }) 
             float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
             if (window > 0.0 && grain < window) discard;`);
         }
+        // Leaves are thin, so light both faces as the upper one. Flipped normals
+        // made every frond seen from the side or below turn black.
+        shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>',
+          '#include <normal_fragment_maps>\nvec3 leafUp = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;\nnormal *= dot(normal, leafUp) < 0.0 ? -1.0 : 1.0;\nnormal = normalize(mix(normal, leafUp, 0.42));');
         // Thin leaves retain a controlled amount of transmitted sky light.
         shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>',
-          '#include <aomap_fragment>\nfloat leafTransmission = 0.40 + 0.60 * max(0.0, -dot(normal, normalize((viewMatrix * vec4(0.43, 0.80, -0.40, 0.0)).xyz)));\nreflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.66, 0.54, 0.26) * leafTransmission;');
+          '#include <aomap_fragment>\nreflectedLight.indirectSpecular *= vec3(0.62, 0.60, 0.40);\nfloat leafTransmission = 0.40 + 0.60 * max(0.0, -dot(normal, normalize((viewMatrix * vec4(0.43, 0.80, -0.40, 0.0)).xyz)));\nreflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.66, 0.54, 0.26) * leafTransmission;');
       }
     };
     target.customProgramCacheKey = () => 'living-foliage-' + target.type + (sightline && target === material ? '-chase' : '');
@@ -190,10 +197,10 @@ function foliageMaterials({ map, color, time, amplitude, alphaCut, sightline }) 
   return { material, depth };
 }
 
-function plantShape(shape, material, rows, kind, groups) {
+function plantShape(shape, material, rows, kind, groups, size = 4.5) {
   const tiles = new Map();
   for (const row of rows) {
-    const key = Math.floor(row[0] / 4.5) + ',' + Math.floor(row[2] / 4.5);
+    const key = Math.floor(row[0] / size) + ',' + Math.floor(row[2] / size);
     if (!tiles.has(key)) tiles.set(key, []);
     tiles.get(key).push(row);
   }
@@ -269,7 +276,7 @@ function branchData(rows, link) {
   return shape;
 }
 
-export async function growForest({ visual, terrain, trunks, path, bark, software }) {
+export async function growForest({ visual, terrain, trunks, path, bark, software, outer }) {
   const loader = new THREE.TextureLoader();
   const [fernMap, canopyMap] = await Promise.all([
     loader.loadAsync(path + 'fern-foliage.webp'), loader.loadAsync(path + 'canopy-foliage.webp'),
@@ -289,13 +296,14 @@ export async function growForest({ visual, terrain, trunks, path, bark, software
     foliageMaterials({ map, color, time, amplitude, alphaCut, sightline: cutaway ? sightline : null });
   const materials = {
     Ferns: photoPlant(fernMap, '#d2d9a1', 0.045, 0.35, true),
-    Grass: photoPlant(null, '#64773d', 0.031, 0),
+    Grass: photoPlant(null, '#66753a', 0.031, 0),
     Understory: photoPlant(canopyMap, '#b8cd90', 0.038, 0.48, true),
     Canopy: photoPlant(canopyMap, '#c8d494', 0.077, 0.48),
   };
   function place(kind, x, z, scale, height = 0) {
-    if (terrain.waterHeight(x, z) != null || onFootbridge(x, z)) return;
+    if (terrain.waterHeight(x, z) != null || (!terrain.road && onFootbridge(x, z))) return;
     if ((terrain.trailMask ?? hikingTrailMask)(x, z) > (kind === 'Grass' ? 0.55 : 0.08)) return;
+    if (terrain.routeDistance?.(x, z) < (kind === 'Grass' ? 0.45 : 0.55)) return;
     const hit = terrainHeight(terrain, x, z);
     if (!hit || hit.normal.y < 0.48 || hit.timeOfImpact < 0.67) return;
     if (trunks.some(tree => Math.hypot(x - tree.x, z - tree.z) < tree.radius * 0.84)) return;
@@ -329,14 +337,26 @@ export async function growForest({ visual, terrain, trunks, path, bark, software
     if (x < -5.92 || x > 6.01 || Math.abs(x - lineX(z)) < 0.52) continue;
     place('Grass', x, z, 0.46 + rng() * 0.60);
   }
+  // The easy loop has its own verge. Plant along it in loose drifts and leave
+  // the driving line and the view across the bends open.
+  if (terrain.trailMask) {
+    for (let i = 0; i < 1500; i++) {
+      const x = -5.5 + rng() * 11, z = -5.1 + rng() * 9.9;
+      const verge = terrain.road ? terrain.road.distance(x, z) + 0.2 : Math.abs(loopDistance(x, z));
+      const drift = Math.sin(x * 1.9 + 0.7) * Math.cos(z * 2.3) + 0.5 * Math.sin(x * 4.1 - z * 3.3);
+      if (verge < 0.66 || drift < 0.05 + rng() * 0.7) continue;
+      const kind = verge > 0.95 && i % 13 === 0 ? 'Ferns' : verge > 0.88 && i % 7 === 0 ? 'Understory' : 'Grass';
+      place(kind, x, z, kind === 'Grass' ? 0.40 + rng() * 0.62 : 0.42 + rng() * 0.46);
+    }
+  }
   const branches = [];
   for (const [i, tree] of trunks.entries()) {
     const height = tree.top - tree.bottom;
     if (height < 2.2) continue;
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < 6; k++) {
       const angle = k * TAU / 3 + rng() * 1.12 + i * 2.21;
       const reach = 0.82 + rng() * 0.83;
-      const y = tree.bottom + height * (0.56 + k * 0.11);
+      const y = tree.bottom + height * (0.56 + k % 3 * 0.11 + (k > 2 ? 0.035 : 0));
       const xEnd = tree.x + reach * Math.cos(angle);
       const zEnd = tree.z + reach * Math.sin(angle);
       const yEnd = y + 0.23 + rng() * 0.28;
@@ -350,8 +370,9 @@ export async function growForest({ visual, terrain, trunks, path, bark, software
       }
     }
   }
-  // Lower boughs frame the water and leave the travel corridor open.
-  for (const side of [-1, 1]) {
+  // Lower boughs frame the water and leave the travel corridor open. They are
+  // sited for the creek terrain, as are the hanging sprays below.
+  for (const side of terrain.road ? [] : [-1, 1]) {
     for (let i = 0; i < 4; i++) {
       const z = 0.70 - i * 1.02;
       const x = lineX(z) + side * (1.57 + rng() * 0.72);
@@ -366,7 +387,7 @@ export async function growForest({ visual, terrain, trunks, path, bark, software
     }
   }
   // Hand-sited hanging sprays frame the chase view while staying above it.
-  for (const [ax, ay, az, bx, by, bz] of [
+  for (const [ax, ay, az, bx, by, bz] of terrain.road ? [] : [
     [-0.68, 2.28, 1.46, -1.79, 2.05, 0.28],
     [-3.39, 2.39, 1.90, -2.96, 2.06, 0.22],
     [-2.69, 2.50, -2.55, -2.13, 2.16, -1.58],
@@ -389,15 +410,23 @@ export async function growForest({ visual, terrain, trunks, path, bark, software
 
   const descriptors = [
     ...plantShape(fernClump(128, 8), materials.Ferns, plants.Ferns, 'Ferns', group),
-    ...plantShape(grassClump(301, 9), materials.Grass, plants.Grass, 'Grass', group),
+    ...plantShape(grassClump(301, 15), materials.Grass, plants.Grass, 'Grass', group),
     ...plantShape(leafySpray(402, false), materials.Understory, plants.Understory, 'Understory', group),
     ...plantShape(leafySpray(602, true), materials.Canopy, plants.Canopy, 'Canopy', group),
   ];
+  if (outer) {
+    for (const [kind, shape] of [['Ferns', fernClump(77, 6)], ['Understory', leafySpray(402, false)], ['Canopy', leafySpray(602, true)]]) {
+      const added = plantShape(shape, materials[kind], outer[kind], 'Outer ' + kind, group, 9);
+      for (const { mesh } of added) mesh.castShadow = false;
+      descriptors.push(...added);
+    }
+  }
   function quality(high) {
     for (const { mesh, total, kind } of descriptors) {
-      const factor = kind === 'Grass' ? 0.42 : kind === 'Canopy' ? 0.55 : 0.72;
+      const outside = kind.startsWith('Outer');
+      const factor = outside ? 0.6 : kind === 'Grass' ? 0.42 : kind === 'Canopy' ? 0.55 : 0.72;
       mesh.count = high ? total : Math.max(1, Math.ceil(total * factor));
-      mesh.castShadow = kind === 'Canopy' || (high && kind !== 'Grass');
+      mesh.castShadow = !outside && (kind === 'Canopy' || (high && kind !== 'Grass'));
     }
   }
   return { update(dt, eye, truck) {

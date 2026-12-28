@@ -31,6 +31,7 @@ page.on('pageerror', error => errors.push(error.message));
 async function open(mode) {
   const url = new URL(origin);
   url.searchParams.set('test', '');
+  if (mode !== 'capture') url.searchParams.set('flags', '');
   if (mode === 'capture') { url.searchParams.set('capture', ''); url.searchParams.set('technical',''); }
   await page.goto(url.href);
   await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 40_000 });
@@ -42,7 +43,7 @@ try {
   await open('keyboard');
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
   assert.equal(await page.locator('#camera').textContent(), 'Close view');
-  assert.equal(await page.locator('#sound').textContent(), 'Sound off');
+  assert.equal(await page.locator('#sound').textContent(), 'Sound on');
   assert.equal(await page.locator('#location option:checked').textContent(), 'Forest trail');
   const before = await snapshot();
   await page.keyboard.press('KeyL');

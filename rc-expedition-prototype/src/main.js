@@ -10,11 +10,14 @@ import { FOREST_SUN } from './forest-atmosphere.js';
 import { DrivingSignals } from './driving-signals.js';
 import { TrailEffects } from './trail-effects.js';
 import { ForestAudio, renderRecordingAudio } from './forest-audio.js';
-import { fitHikingTerrain, HIKING_HEADING, mountFootbridge } from './trail-layout.js';
+import { fitHikingTerrain, mountFootbridge } from './trail-layout.js';
 import { DriveInput, drivingKeys } from './drive-input.js';
 import { fitForestLoop, loopSites, loopMask, makeTrailFlags } from './forest-loop.js';
 import { createLens } from './cinema.js';
 import { mountForestEdge } from './forest-edge.js';
+import { buildRoadProps, createRoad, fitRoad } from './road-track.js';
+import { COURSES, CourseProgress, makeCourseFlags, routeDistance, STAGES, stageFrom } from './stages.js';
+import { finishTruck } from './truck-finish.js';
 import { DriveLog } from './drive-log.js';
 import './style.css';
 
@@ -33,19 +36,22 @@ const wheelCards = WHEELS.map(label => {
   return { card, value: card.querySelector('.measure'), fill: card.querySelector('.stroke i') };
 });
 const parameters = new URLSearchParams(location.search);
-const relaxed = !parameters.has('technical');
+const stage = stageFrom(parameters);
+const relaxed = stage !== 'forest';
+const onRoad = stage === 'track';
+const courseText = document.querySelector('#course');
 const input = new DriveInput();
 const controls = () => input.sample();
 const menu = document.querySelector('#menu');
 const cameraButton = document.querySelector('#camera');
 document.body.classList.toggle('relaxed', relaxed);
+document.querySelector('[data-map="' + stage + '"]').setAttribute('aria-current', 'page');
 if (relaxed) {
-  locations.replaceChildren(...Object.entries({
+  locations.replaceChildren(...Object.entries(onRoad ? {
+    start: 'Start line', bridge: 'Bridge', bend: 'First bend', mud: 'Mud', hairpin: 'Last hairpin',
+  } : {
     start: 'Forest trail', bridge: 'Footbridge', bend: 'Bend', eastFord: 'Stream bank',
   }).map(([value, name]) => new Option(name, value)));
-} else {
-  document.querySelector('#mode').href = './';
-  document.querySelector('#mode').textContent = 'Back to the easy trail';
 }
 
 function telemetry(rover) {
@@ -78,9 +84,9 @@ async function start() {
   const loader = createLoader();
   const [truck, terrainAsset, vehicleInfo, terrainInfo] = await Promise.all([
     loader.loadAsync(path + 'rc-crawler-v01.glb'),
-    loader.loadAsync(path + 'rc-forest-terrain-v01.glb'),
+    loader.loadAsync(path + (onRoad ? 'rc-forest-track-v01.glb' : 'rc-forest-terrain-v01.glb')),
     json(path + 'vehicle.json'),
-    json(path + 'terrain.json'),
+    json(path + (onRoad ? 'track.json' : 'terrain.json')),
     RAPIER.init(),
   ]);
   const scene = new THREE.Scene();
@@ -122,22 +128,43 @@ async function start() {
   shadow.bias = -0.00013;
   scene.add(sky, sun, sun.target);
   const world = createWorld();
-  if (relaxed) {
+  const road = onRoad ? createRoad(terrainInfo) : null;
+  if (road) {
+    fitRoad(terrainAsset.scene);
+    terrainInfo.trailMask = road.mask;
+    terrainInfo.mudMask = road.mudMask;
+  } else if (relaxed) {
     fitForestLoop(terrainAsset.scene);
     terrainInfo.trailMask = loopMask;
-  } else fitHikingTerrain(terrainAsset.scene);
+  } else {
+    fitHikingTerrain(terrainAsset.scene);
+    terrainInfo.routeDistance = routeDistance(COURSES.forest);
+  }
   const terrain = mountTerrain(world, terrainAsset.scene, terrainInfo);
   terrain.trailMask = terrainInfo.trailMask;
-  const bridge = mountFootbridge(world, terrain, relaxed);
+  terrain.routeDistance = terrainInfo.routeDistance;
+  if (road) {
+    terrain.road = road;
+    terrain.shafts = [0.4, 3.1, 5.6, 8.2, 12.6, 15.4, 19.2, 22.6, 26.4].map((station, i) => {
+      const { x, z, yaw } = road.at(station);
+      const side = (i % 2 ? 1 : -1) * (0.25 + i % 3 * 0.2);
+      return [x + Math.cos(yaw) * side, z - Math.sin(yaw) * side, 0.14 + i % 3 * 0.09, 5.6 + i % 2 * 0.6, 0.28 + i % 3 * 0.11];
+    });
+  }
+  // Ground queries only answer after a step.
+  if (road) world.step();
+  const bridge = road ? buildRoadProps(terrainAsset.scene, road, terrain) : mountFootbridge(world, terrain, relaxed);
   scene.add(truck.scene);
   const rim = new THREE.DirectionalLight(0xffe1ae, 1.30);
   rim.position.set(-4.5, 1.5, 1.6);
   truck.scene.traverse(node => {
     if (node.isMesh && node.material.name.includes('orange')) node.material.roughness = 0.30;
   });
+  finishTruck(truck.scene);
   scene.add(rim);
   world.step();
-  if (relaxed) scene.add(mountForestEdge(world,terrain), makeTrailFlags(terrain));
+  if (road) scene.add(mountForestEdge(world, terrain, road.fence()));
+  else if (relaxed) scene.add(mountForestEdge(world,terrain), makeTrailFlags(terrain));
   const forest = await createForestView({
     renderer, scene, asset: terrainAsset.scene, terrain, terrainInfo, bridge, software,
     path: import.meta.env.BASE_URL + 'forest/',
@@ -146,19 +173,34 @@ async function start() {
   const effects = new TrailEffects(scene, forest.ripples, terrain, forest.lightWells);
   const audio = new ForestAudio(terrainInfo.waterStations);
   volumeControl.value = preference('volume') ?? '70';
-  audio.level(Number(volumeControl.value) / 100, false);
-  soundButton.addEventListener('click', async () => {
-    try {
-      if (!audio.unlocked) await audio.enable();
-      else audio.level(Number(volumeControl.value) / 100, !audio.muted);
-      soundButton.textContent = audio.unlocked && !audio.muted ? 'Sound on' : 'Sound off';
-      soundButton.setAttribute('aria-pressed', String(audio.unlocked && !audio.muted));
-      soundButton.blur();
-    } catch (error) {
+  const showSound = () => {
+    soundButton.textContent = audio.muted ? 'Sound off' : 'Sound on';
+    soundButton.setAttribute('aria-pressed', String(!audio.muted));
+  };
+  audio.level(Number(volumeControl.value) / 100, preference('sound') === 'off');
+  showSound();
+  // Sound is on by default, but browsers hold it until the first key or click.
+  const gestures = ['pointerdown', 'pointerup', 'keydown'];
+  const startSound = () => {
+    if (audio.muted) return;
+    audio.enable().then(running => {
+      if (running) gestures.forEach(type => window.removeEventListener(type, startSound, true));
+    }).catch(error => {
+      gestures.forEach(type => window.removeEventListener(type, startSound, true));
       soundButton.textContent = 'Sound unavailable';
       soundButton.title = error.message;
-    }
+    });
+  };
+  gestures.forEach(type => window.addEventListener(type, startSound, true));
+  startSound();
+  soundButton.addEventListener('click', () => {
+    audio.level(Number(volumeControl.value) / 100, !audio.muted);
+    preference('sound', audio.muted ? 'off' : 'on');
+    showSound();
+    startSound();
+    soundButton.blur();
   });
+  document.addEventListener('visibilitychange', () => audio.pause(document.hidden));
   volumeControl.addEventListener('pointerup', () => volumeControl.blur());
   volumeControl.addEventListener('input', () => {
     preference('volume', volumeControl.value);
@@ -198,8 +240,13 @@ async function start() {
   const rover = new Rover(world, terrain, vehicleInfo, { relaxed });
   const model = new RoverModel(truck.scene, vehicleInfo, rover);
   const chase = new ChaseCamera(camera, terrain);
-  const sites = relaxed ? loopSites : {
-    start: { ...terrainInfo.defaultSpawn, yaw: HIKING_HEADING },
+  const course = COURSES[stage];
+  const progress = new CourseProgress(road ? road.gates : course.gates);
+  const flags = course ? makeCourseFlags(terrain, course) : null;
+  if (flags) scene.add(flags.group);
+  courseText.hidden = false;
+  const sites = road ? road.sites : relaxed ? loopSites : {
+    start: COURSES.forest.start,
     rootLine: terrainInfo.defaultSpawn,
     roots: { x: -2.33, z: 2.24, yaw: 2.64 },
     bridge: { x: -1.96, z: 1.13, yaw: Math.PI },
@@ -227,8 +274,8 @@ async function start() {
 
   const started = new Date().toISOString();
   const log = new DriveLog(relaxed, import.meta.hot && import.meta.env.VITE_DRIVE_LOG === '1' ? samples => {
-    import.meta.hot.send('rc:drive', { started, relaxed, probe: parameters.has('test'), samples });
-  } : null);
+    import.meta.hot.send('rc:drive', { started, relaxed, map: stage, probe: parameters.has('test'), samples });
+  } : null, road);
   const heldKeys = () => [...input.held].map(key => key.replace(/^Key/, '')).join('+');
   const inspector = document.querySelector('#drive-log');
   window.addEventListener('pagehide', () => log.flush());
@@ -245,6 +292,7 @@ async function start() {
   });
   function simulationStep(command) {
     rover.step(command);
+    progress.step(rover.current.p, STEP, !!command.throttle);
     log.step(rover, command, heldKeys());
     if (++reactionSteps === 3) {
       const dt = STEP * reactionSteps;
@@ -262,10 +310,40 @@ async function start() {
       !wheel.contact || /Rocks|Rocky|Root|Footbridge|Outcrop/.test(wheel.surface)) };
   }
 
-  function reset(name = locations.value || 'start', reason = 'reset') {
+  // The finish card offers the next map. Driving input rests while it is open.
+  const finishCard = document.querySelector('#finish');
+  const nextStage = document.querySelector('#next-stage');
+  const stageIndex = STAGES.findIndex(entry => entry.id === stage);
+  const following = STAGES[stageIndex + 1];
+  document.querySelector('#finish-stage').textContent = 'Stage ' + (stageIndex + 1) + ' of ' + STAGES.length;
+  document.querySelector('#finish-title').textContent = following ? STAGES[stageIndex].name + ' complete' : 'Expedition complete';
+  document.querySelector('#finish-note').textContent = following
+    ? 'Next: ' + following.name + '. ' + following.note : 'That was the last and hardest trail.';
+  const link = new URL((following ?? STAGES[0]).href, location.href);
+  if (parameters.has('test')) link.searchParams.set('test', '');
+  nextStage.href = link.href;
+  nextStage.textContent = following ? 'Next stage' : 'Back to stage 1';
+  function finishStage() {
+    if (finishCard.open) return;
+    input.clear();
+    menu.open = false;
+    const time = document.querySelector('#finish-time');
+    time.hidden = !progress.timed;
+    time.textContent = progress.time.toFixed(1) + ' s';
+    finishCard.show();
+    nextStage.focus();
+  }
+  document.querySelector('#replay').addEventListener('click', () => { locations.value = 'start'; reset('start'); });
+
+  function reset(name = locations.value || 'start', reason = 'reset', checkpoint = false) {
     isReset = true;
     input.clear();
-    rover.settle(sites[name] ?? sites.start);
+    finishCard.close();
+    const respawn = checkpoint && name === 'start' && !progress.finished ? course?.respawn?.[progress.next] : null;
+    const site = respawn ?? sites[name] ?? sites.start;
+    rover.settle(site);
+    if (respawn) progress.resume();
+    else progress.reset(road ? road.from(site) : course.from[name] ?? 1, name === 'start' || !sites[name]);
     accumulator = 0;
     reactionSteps = 0;
     signals.reset(rover);
@@ -286,10 +364,11 @@ async function start() {
     if (event.code === 'KeyL' && !event.repeat) inspector.hidden = !inspector.hidden;
     if (event.code === 'KeyC' && !event.repeat) cameraButton.click();
     if (event.code === 'KeyH' && !event.repeat) document.body.classList.toggle('clean');
+    if (finishCard.open && event.code !== 'KeyR') return;
     if (event.target.matches?.('button, input, select, summary') && ['Space','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.code)) return;
     if (event.code === 'KeyR' && !event.repeat) {
-      if (event.shiftKey) locations.value = 'start';
-      reset();
+      if (event.shiftKey || finishCard.open) locations.value = 'start';
+      reset(undefined, 'reset', !event.shiftKey);
     }
     if (!drivingKeys.has(event.code)) return;
     event.preventDefault();
@@ -323,6 +402,12 @@ async function start() {
   if (parameters.has('test')) {
     window.rcProbe = {
       trace: () => log.rows,
+      course: () => ({ next: progress.next, finished: progress.finished, label: progress.label() }),
+      place: (site, next) => {
+        rover.settle(site);
+        progress.next = next;
+        progress.resume();
+      },
       setReviewCamera: pose => {
         if (!parameters.has('capture')) return;
         reviewCamera = pose;
@@ -410,6 +495,10 @@ async function start() {
     pendingSplash = pendingImpact = pendingServo = 0;
     audio.render(lastAudioSample, model.root.position, camera.position, audioDirection, audioUp);
     if (!relaxed) telemetry(rover);
+    flags?.update(progress.next);
+    const text = progress.label();
+    if (courseText.textContent !== text) courseText.textContent = text;
+    if (progress.finished) finishStage();
     document.body.classList.toggle('moving', Math.abs(rover.speed) > 0.09);
     if (graphics.value === 'high') lens(scene, camera, model.root.position);
     else renderer.render(scene, camera);
@@ -422,14 +511,14 @@ async function start() {
     if (!isReset && !parameters.has('capture')) {
       accumulator += dt;
       while (accumulator >= STEP) {
-        simulationStep(controls());
+        simulationStep(finishCard.open ? { brake: true } : controls());
         accumulator -= STEP;
       }
       const { x, y, z } = rover.current.p;
       const { minX, maxX, minZ, maxZ } = terrainInfo.bounds;
       if (x < minX - 0.35 || x > maxX + 0.35 || z < minZ - 0.35 || z > maxZ + 0.35 || y < -0.65) {
         log.record(rover, {}, heldKeys(), 'outside-map');
-        reset(undefined,'auto-reset');
+        reset(undefined, 'auto-reset', true);
       }
       draw(accumulator / STEP, dt);
     }

@@ -12,6 +12,10 @@ const DRIVE_FORCE = 34;
 const REST = 0.046;
 const LOADED = 0.026;
 const TRAVEL = 0.039;
+// Soft mud: how far the tread sinks, and the pull it takes to push it aside
+// as a share of the wheel's load, on the Track and Flags. Damp soil on the banks is half as soft.
+const MUD_SINK = 0.005;
+const MUD_DRAG = 0.35;
 const UP = new THREE.Vector3(0, 1, 0);
 const RIGHT = new THREE.Vector3(1, 0, 0);
 const FORWARD = new THREE.Vector3(0, 0, 1);
@@ -33,10 +37,15 @@ function surfaceGrip(wheel) {
   return wheel.wet ? 1.34 : 1.62;
 }
 
+function softness(wheel) {
+  if (wheel.material !== 'mud') return 0;
+  return /Mud/.test(wheel.surface) ? 1 : 0.5;
+}
+
 function state() {
   return { p: new THREE.Vector3(), q: new THREE.Quaternion(),
     wheels: WHEELS.map(() => ({ y: 0, steering: 0, spin: 0, length: REST, contact: false, wet: false, surface: '',
-      depth: 0, normalLoad: 0, slip: 0 })) };
+      depth: 0, mire: 0, normalLoad: 0, slip: 0 })) };
 }
 
 export class Rover {
@@ -129,7 +138,7 @@ export class Rover {
         resetWheelDrive(snapshot.wheels[i]);
         Object.assign(snapshot.wheels[i], {
           y: axis.y, steering: 0, spin: 0, length: LOADED, contact: false, wet: false, surface: '',
-          depth: 0, normalLoad: 0, slip: 0,
+          depth: 0, mire: 0, normalLoad: 0, slip: 0,
         });
       }
     });
@@ -159,16 +168,17 @@ export class Rover {
     const position = this.body.translation();
     const down = this.down.set(0, -1, 0).applyQuaternion(rotation);
     const radius = this.info.wheelRadius;
+    const sink = this.current.wheels[i].mire * MUD_SINK;
     const sin = Math.sin(steering);
     const cos = Math.cos(steering);
     let best = REST + 0.001;
     let bestX = axis.x;
     let bestZ = axis.z;
-    let bestRadius = radius;
+    let bestRadius = radius - sink;
     for (const [x, z] of (this.relaxed ? TRAIL_FOOTPRINT : FOOTPRINT)) {
       const rx = axis.x + x * cos + z * sin;
       const rz = axis.z - x * sin + z * cos;
-      const r = Math.sqrt(radius * radius - z * z) - (x !== 0 ? 0.0008 : 0);
+      const r = Math.sqrt(radius * radius - z * z) - (x !== 0 ? 0.0008 : 0) - sink;
       this.rayStart.set(rx, axis.y + LOADED, rz).applyQuaternion(rotation).add(position);
       const hit = this.terrain.cast(this.rayStart, down, r + REST, this.tireSupport);
       if (!hit) continue;
@@ -359,6 +369,12 @@ export class Rover {
       const drag = immersion * Math.hypot(velocity.x, velocity.z) * 1.25 * STEP;
       this.body.applyImpulse({ x: -velocity.x * drag, y: 0, z: -velocity.z * drag }, true);
     }
+    const pull = current.wheels.reduce((sum, wheel) => sum + wheel.mire * wheel.normalLoad, 0) * MUD_DRAG;
+    if (pull > 0) {
+      const pace = Math.hypot(velocity.x, velocity.z);
+      const drag = pull * STEP / Math.max(pace, 0.20);
+      this.body.applyImpulse({ x: -velocity.x * drag, y: 0, z: -velocity.z * drag }, true);
+    }
     this.controller.updateVehicle(STEP, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, this.tireSupport);
     this.axes.forEach((axis, i) => {
       const wheel = current.wheels[i];
@@ -374,6 +390,9 @@ export class Rover {
       wheel.wet = wheel.depth > 0.001;
       wheel.normalLoad = wheel.contact ? Math.max(0, this.controller.wheelSuspensionForce(i) || 0) : 0;
       wheel.material = tireSurface(wheel, point, this.terrain, this.terrain.stations);
+      // Ease in and out so the truck settles into mud instead of dropping.
+      // The technical trail keeps its own traction, where mud already slips.
+      if (this.relaxed) wheel.mire = mix(wheel.mire, softness(wheel), 1 - Math.exp(-14 * STEP));
     });
     this.moveGuards();
     this.world.step();

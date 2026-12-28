@@ -163,6 +163,52 @@ elif mode=='terrain':
     select(objects)
     export('rc-forest-terrain-v01.glb')
     (destination/'terrain.json').write_text(json.dumps(meta,separators=(',',':')),encoding='utf8')
+elif mode=='track':
+    # Forest Track V01: a point-to-point road with a bridge, mud and five gates.
+    included=['Terrain','Obstacles','Course Markers','Forest Proxies','Collision Overlays']
+    objects=[obj for name in included for obj in scene.collection.children[name].objects
+             if obj.type in ('MESH','FONT') and obj.name!='Terrain_Cutaway_Walls']
+    # The road pieces are grids of 11 columns. Column 5 is the centre of the road.
+    line=[]
+    def follow(name):
+        obj=scene.objects[name]
+        assert len(obj.data.vertices)%11==0
+        for i in range(5,len(obj.data.vertices),11):
+            p=axis(obj.matrix_world@obj.data.vertices[i].co)
+            if not line or math.dist(p,line[-1])>.02:
+                line.append(p)
+    for name in ('Terrain_Trail_01','Terrain_Trail_02','Obstacle_Mud_Basin','Terrain_Trail_03'):
+        follow(name)
+    gates=[]
+    for label,prefix in [('Start','Start'),*((str(i),f'CP{i:02}') for i in range(1,6)),('Finish','Finish')]:
+        feet=[]
+        for side in 'LR':
+            foot=scene.objects[f'{prefix}_{side}_Foot']
+            corners=[foot.matrix_world@Vector(c) for c in foot.bound_box]
+            feet.append(axis(sum(corners,Vector())/8))
+        gates.append({'name':label,'x':(feet[0][0]+feet[1][0])/2,'z':(feet[0][2]+feet[1][2])/2})
+    bank=scene.objects['Terrain_Forest_Banks']
+    corners=[axis(bank.matrix_world@v.co) for v in bank.data.vertices]
+    solids=[]
+    for obj in objects:
+        if obj.name.startswith('Forest_Proxy_Rock_'):
+            obj.name=obj.name.replace('Forest_Proxy_Rock_','Obstacle_Rock_')
+            solids.append(obj.name)
+        elif obj.get('Collision') or obj.name.startswith(('Forest_Proxy_','Bridge_Rail')):
+            solids.append(obj.name)
+    meta={
+        'bounds':{'minX':min(p[0] for p in corners),'maxX':max(p[0] for p in corners),
+                  'minZ':min(p[2] for p in corners),'maxZ':max(p[2] for p in corners)},
+        'waterStations':[],'solidNames':sorted(solids),
+        'centerline':[[round(v,4) for v in p] for p in line],'gates':gates,
+    }
+    select(objects)
+    status=bpy.ops.export_scene.gltf(
+        filepath=str(destination/'rc-forest-track-v01.glb'),export_format='GLB',use_selection=True,
+        export_meshopt_compression_enable=True,export_apply=True,export_animations=False,
+        export_cameras=False,export_lights=False,export_texcoords=False,export_all_vertex_colors=False)
+    assert status=={'FINISHED'}
+    (destination/'track.json').write_text(json.dumps(meta,separators=(',',':')),encoding='utf8')
 else:
     raise ValueError(mode)
 

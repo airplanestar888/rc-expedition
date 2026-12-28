@@ -21,6 +21,7 @@ varying vec3 vForestWorld;
 varying vec3 vForestNormal;
 uniform vec4 uTireContacts[4];
 uniform vec4 uUnderbodyContact;
+uniform vec2 uCreekLevel;
 
 float forestHash(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -55,6 +56,10 @@ float dampPocket = smoothstep(0.45, 0.77, forestNoise(xy * 2.35 - 6.5) * 0.79 + 
 float pathWet = 0.23 * vForestData.x * smoothstep(0.29, 0.73, forestNoise(xy * 2.45 + 8.0));
 wet = max(wet, max(vForestData.w * 0.89, dampPocket * 0.76 + pathWet));
 wet *= 1.0 - vForestData.x * (1.0 - vForestData.y) * 0.84;
+// Height above the creek gives an even wet margin along the real shoreline.
+float aboveCreek = vForestWorld.y - uCreekLevel.x - uCreekLevel.y * vForestWorld.x;
+float margin = smoothstep(0.05, 0.4, vForestData.y) * (1.0 - smoothstep(0.004, 0.052 + 0.035 * grain, aboveCreek));
+wet = max(wet, margin * 0.96);
 float foliage = (1.0 - vForestData.x) * smoothstep(0.22, 0.73, strata * 0.76 + grain * 0.33 + 0.19);
 foliage *= 1.0 - wet * 0.73;
 vec3 layer = vec3(1.0 - foliage, foliage, wet);
@@ -74,7 +79,10 @@ float forestRoughness = mix(max(0.67, surfaceColor.a), 0.26 + grain * 0.29, wet 
 float forestAO = mix(0.53, 1.0, surfaceDetail.a) * vForestData.z;
 vec3 hue = mix(vec3(0.84, 1.04, 0.71), vec3(1.52, 1.19, 0.82), vForestData.x);
 float variation = 0.86 + 0.25 * strata;
-diffuseColor.rgb *= surfaceColor.rgb * hue * variation * mix(1.05, 0.78, wet);
+float mossPatch = smoothstep(0.50, 0.74, forestNoise(xy * 1.7 + 21.0) * 0.66 + grain * 0.36) * (1.0 - vForestData.x) * (1.0 - margin);
+vec3 mossTone = vec3(0.150, 0.150, 0.026) * (0.55 + 0.7 * forestNoise(xy * 46.0)) * (0.35 + 4.6 * surfaceColor.g);
+diffuseColor.rgb *= mix(surfaceColor.rgb * hue * variation * mix(1.05, 0.78, wet), mossTone, mossPatch * 0.70);
+diffuseColor.rgb *= 1.0 - 0.30 * margin;
 `;
 
 const SHELL_MAPS = `
@@ -138,7 +146,9 @@ float canopy = forestNoise(vForestWorld.xz * 1.13 + vForestWorld.y * 0.37);
 canopy = mix(canopy, forestNoise(vForestWorld.xz * 3.5 - vForestWorld.y * 0.48), 0.34);
 float skyOpening = mix(0.28, 1.08, smoothstep(0.34, 0.63, canopy));
 reflectedLight.indirectDiffuse *= forestAO * (1.0 - contactOcclusion * 0.78);
-reflectedLight.indirectSpecular *= mix(forestAO, 1.0, 0.25);
+// Under a canopy wet ground mirrors leaves and trunks, not open blue sky.
+reflectedLight.indirectSpecular *= mix(forestAO, 1.0, 0.25) * vec3(0.74, 0.66, 0.46);
+reflectedLight.indirectDiffuse *= vec3(1.10, 1.0, 0.80);
 reflectedLight.directDiffuse *= skyOpening * (1.0 - contactOcclusion * 0.58);
 reflectedLight.directSpecular *= skyOpening;
 `;
@@ -150,7 +160,7 @@ export function createContactField() {
   };
 }
 
-export function createForestMaterial(kind, textures, contacts) {
+export function createForestMaterial(kind, textures, contacts, creek) {
   const isGround = kind === 'ground';
   const material = new THREE.MeshStandardMaterial({
     name: 'Forest ' + kind,
@@ -158,10 +168,11 @@ export function createForestMaterial(kind, textures, contacts) {
     roughness: 0.86,
     metalness: 0,
   });
-  material.customProgramCacheKey = () => 'forest-v1-' + kind;
+  material.customProgramCacheKey = () => 'forest-v2-' + kind;
   material.onBeforeCompile = shader => {
     shader.uniforms.uTireContacts = contacts.tires;
     shader.uniforms.uUnderbodyContact = contacts.body;
+    shader.uniforms.uCreekLevel = { value: creek?.level ?? new THREE.Vector2(-10, 0) };
     let packHeader = '';
     const packs = isGround ? ['Soil', 'Litter', 'Mud'] : ['Shell'];
     for (const label of packs) {
@@ -185,10 +196,10 @@ export function createForestMaterial(kind, textures, contacts) {
   return material;
 }
 
-export function createStreamMaterial(clock, reflection, ripples) {
+export function createStreamMaterial(clock, reflection, ripples, creek) {
   const water = new THREE.MeshPhysicalMaterial({
     name: 'Reflective shallow water',
-    color: new THREE.Color('#60786a'),
+    color: new THREE.Color('#5d6a4c'),
     roughness: 0.12,
     metalness: 0.11,
     ior: 1.333,
@@ -197,25 +208,30 @@ export function createStreamMaterial(clock, reflection, ripples) {
     depthWrite: false,
     envMapIntensity: 2.05,
   });
-  water.customProgramCacheKey = () => 'forest-stream-v1';
+  water.customProgramCacheKey = () => 'forest-stream-v3';
   water.onBeforeCompile = shader => {
     shader.uniforms.uWaterClock = clock;
     shader.uniforms.uWake = ripples;
+    shader.uniforms.uCreekDepth = { value: creek.texture };
+    shader.uniforms.uCreekArea = { value: creek.area };
     shader.uniforms.uCreekProjection = reflection.projection;
     shader.uniforms.uCreekReflection = reflection.texture;
     shader.uniforms.uReflectionReady = reflection.ready;
     shader.vertexShader = 'varying vec3 vCreek;\n' + shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\nvCreek = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = 'uniform float uWaterClock;\nvarying vec3 vCreek;\n' +
-      'uniform vec4 uWake[12];\nuniform mat4 uCreekProjection;\nuniform sampler2D uCreekReflection;\nuniform float uReflectionReady;\n' +
+      'uniform vec4 uWake[12];\nuniform sampler2D uCreekDepth;\nuniform vec4 uCreekArea;\nuniform mat4 uCreekProjection;\nuniform sampler2D uCreekReflection;\nuniform float uReflectionReady;\n' +
       shader.fragmentShader
       .replace('#include <normal_fragment_maps>', `
 #include <normal_fragment_maps>
-float a = dot(vCreek.xz, vec2(11.0, 26.0)) - 1.28*uWaterClock;
-float b = dot(vCreek.xz, vec2(-16.0, 39.0)) + 1.12*uWaterClock;
-float c = dot(vCreek.xz, vec2(38.0, 10.0)) + 0.91*uWaterClock;
+// Bend the wave fronts and vary their height so they never line up in rows.
+float drift = sin(dot(vCreek.xz, vec2(3.1, -2.3)) - 0.42*uWaterClock) + 0.6*sin(dot(vCreek.xz, vec2(-1.7, 5.9)) + 0.31*uWaterClock);
+float swell = 1.0 + 0.45*sin(dot(vCreek.xz, vec2(4.3, 3.7)) - 0.55*uWaterClock);
+float a = dot(vCreek.xz, vec2(11.0, 26.0)) - 1.9*uWaterClock + 1.5*drift;
+float b = dot(vCreek.xz, vec2(-16.0, 39.0)) + 1.6*uWaterClock - 1.1*drift;
+float c = dot(vCreek.xz, vec2(38.0, 10.0)) - 2.1*uWaterClock + 1.3*drift;
 vec3 ripple = vec3(0.035*cos(a) - 0.019*cos(b) + 0.022*cos(c),
-                   0.0, 0.052*cos(a) + 0.030*cos(b) + 0.007*cos(c));
+                   0.0, 0.052*cos(a) + 0.030*cos(b) + 0.007*cos(c)) * 1.2 * swell;
 float wakeHighlight = 0.0;
 for (int i = 0; i < 12; i++) {
   vec4 wavelet = uWake[i];
@@ -224,24 +240,34 @@ for (int i = 0; i < 12; i++) {
   float distanceFromDrop = length(reach);
   float offset = distanceFromDrop - (0.014 + wavelet.z * 0.32);
   float localized = exp(-abs(offset) * 94.0) * exp(-3.25 * wavelet.z) * wavelet.w;
-  ripple.xz += reach / max(distanceFromDrop, 0.007) * sin(offset * 119.0) * localized * 0.18;
-  wakeHighlight += localized * 0.14;
+  ripple.xz += reach / max(distanceFromDrop, 0.007) * sin(offset * 119.0) * localized * 0.30;
+  wakeHighlight += localized * 0.34;
 }
 vec3 wave = normalize(vec3(0.0, 1.0, 0.0) + ripple);
 normal = normalize((viewMatrix * vec4(wave, 0.0)).xyz);
 float incidence = clamp(dot(wave, normalize(cameraPosition - vCreek)), 0.0, 1.0);
 float fresnel = 0.0204 + 0.9796 * pow(1.0 - incidence, 5.0);
-diffuseColor.a = clamp(0.16 + 1.60 * fresnel, 0.18, 0.66);
+float creekDepth = texture2D(uCreekDepth, (vCreek.xz - uCreekArea.xy) / uCreekArea.zw).r * 0.2;
+float body = smoothstep(0.012, 0.11, creekDepth);
+float shoreFade = smoothstep(0.0, 0.010, creekDepth + 0.002 * sin(a * 0.7) + 0.0015 * cos(c));
+diffuseColor.a = clamp(0.17 + 0.20 * body + 1.6 * fresnel, 0.18, 0.74) * shoreFade;
+diffuseColor.rgb = mix(diffuseColor.rgb * 1.15, diffuseColor.rgb * vec3(0.42, 0.52, 0.44), body);
 `)
       .replace('#include <opaque_fragment>', `
 vec4 mirrored = uCreekProjection * vec4(vCreek, 1.0);
-vec2 projectedUv = mirrored.xy / max(abs(mirrored.w), 0.001) + ripple.xz * 0.063;
+vec2 projectedUv = mirrored.xy / max(abs(mirrored.w), 0.001) + ripple.xz * 0.095;
 vec2 margin = min(projectedUv, vec2(1.0) - projectedUv);
 float valid = smoothstep(0.0, 0.045, min(margin.x, margin.y)) * step(0.001, mirrored.w);
-vec3 mirroredLight = texture2D(uCreekReflection, projectedUv).rgb;
+// Soften the small reflection target and cap its highlights. Unclamped sky
+// texels are what turned the glints into bright squares.
+vec3 mirroredLight = vec3(0.0);
+for (int i = 0; i < 4; i++) {
+  vec2 tap = vec2(i < 2 ? -0.5 : 0.5, i == 0 || i == 3 ? -1.4 : 1.4) * vec2(0.0036, 0.0046);
+  mirroredLight += min(texture2D(uCreekReflection, projectedUv + tap).rgb, vec3(1.3)) * 0.25;
+}
 outgoingLight = mix(outgoingLight, mirroredLight * vec3(0.85, 0.97, 0.88),
                     uReflectionReady * valid * (0.30 + 0.63 * fresnel));
-outgoingLight += vec3(0.44, 0.50, 0.40) * min(0.22, wakeHighlight);
+outgoingLight += vec3(0.44, 0.50, 0.40) * min(0.30, wakeHighlight);
 #include <opaque_fragment>
 `);
   };
