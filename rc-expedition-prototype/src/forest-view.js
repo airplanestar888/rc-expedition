@@ -7,7 +7,8 @@ import { creekReflection } from './creek-reflection.js';
 import { buildForestMeshes, scatterForest } from './forest-geometry.js';
 import { createBackdrop } from './forest-backdrop.js';
 import { creekDepth } from './creek-depth.js';
-import { createContactField, createForestMaterial, createStreamMaterial } from './forest-materials.js';
+import { addDeckContactShadows, createContactField, createForestMaterial, createStreamMaterial } from './forest-materials.js';
+import { CHALLENGE_CLEARING } from './trail-layout.js';
 
 async function loadTextureSet(path, anisotropy) {
   const loader = new THREE.TextureLoader();
@@ -47,13 +48,14 @@ export async function createForestView({ renderer, scene, asset, terrain, terrai
   const hasCreek = terrainInfo.waterStations.length > 0;
   const creek = hasCreek ? creekDepth(terrain, terrainInfo) : null;
   const materials = {
-    ground: createForestMaterial('ground', textures, contact, creek),
+    ground: createForestMaterial('ground', textures, contact, creek, terrainInfo.challenge ? CHALLENGE_CLEARING : null),
     stone: createForestMaterial('stone', textures, contact),
     bark: createForestMaterial('bark', textures, contact),
     water: hasCreek ? createStreamMaterial(waveClock, reflection, ripples, creek) : null,
   };
   const { visual, trunks, stream } = buildForestMeshes(asset, terrainInfo, materials);
   visual.add(bridge);
+  addDeckContactShadows(bridge.children[0].material, contact, Boolean(terrain.trailMask));
   // Continue the treeline beyond the edge of the playable mesh. Keep it
   // out of physics, the reflection pass and the dynamic shadow atlas.
   let backdrop = null;
@@ -61,22 +63,9 @@ export async function createForestView({ renderer, scene, asset, terrain, terrai
     backdrop = createBackdrop({ terrain, info: terrainInfo, trunks, barkMap: textures.bark.color, groundMaterial: materials.ground });
     scene.add(backdrop.group);
     scene.background = null;
-    const deck = bridge.children[0].material;
-    const timberShader = deck.onBeforeCompile;
-    deck.onBeforeCompile = shader => {
-      timberShader(shader);
-      shader.uniforms.bodyShadow = contact.body;
-      shader.vertexShader = 'varying vec3 deckPos;\n' + shader.vertexShader.replace('#include <project_vertex>',
-        '#include <project_vertex>\n deckPos = vec3(0.0);\n vec4 deckPoint = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n deckPoint = instanceMatrix * deckPoint;\n#endif\n deckPos = (modelMatrix * deckPoint).xyz;');
-      shader.fragmentShader = 'uniform vec4 bodyShadow; varying vec3 deckPos;\n' +
-        shader.fragmentShader.replace('#include <opaque_fragment>', `
-          vec3 d = (deckPos - bodyShadow.xyz) / vec3(.17,.15,.24);
-          outgoingLight *= 1.0 - 0.93 * exp(-dot(d,d));
-          #include <opaque_fragment>`);
-    };
   }
-  const reflectionQuality = stream ? creekReflection(visual, stream, terrainInfo, reflection, software) : () => {};
-  const decoration = scatterForest(terrain, terrainInfo, trunks);
+  if (stream) creekReflection(visual, stream, terrainInfo, reflection, software);
+  const decoration = scatterForest(terrain, terrainInfo, trunks, materials.stone);
   visual.add(decoration.group);
   scene.add(visual);
   const foliage = await growForest({ visual, terrain, trunks, path, bark: materials.bark, software, outer: backdrop?.plants });
@@ -98,7 +87,6 @@ export async function createForestView({ renderer, scene, asset, terrain, terrai
     update, ripples, leaves: decoration.leaves, twigs: decoration.twigs,
     plants: foliage.counts, shafts: atmosphere.shafts, lightWells: atmosphere.probes,
     activePlants: foliage.active, activeShafts: () => atmosphere.probes.filter(p => p.mesh.visible).length,
-    quality(high) { foliage.quality(high); atmosphere.quality(high); reflectionQuality(high); },
   };
 }
 

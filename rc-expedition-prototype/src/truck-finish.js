@@ -134,6 +134,9 @@ precision highp sampler3D;
 uniform sampler3D uGrain, uOpen;
 uniform vec3 uOpenOrigin, uOpenExtent, uSun;
 uniform float uOpenCell, uBump, uWear, uDust, uRim;
+#ifdef TRUCK_WHEEL
+uniform vec2 uTireFinish;
+#endif
 uniform mat3 normalMatrix;
 varying vec3 vRest;
 varying vec3 vRestNormal;
@@ -175,6 +178,9 @@ float bed = 0.0, roof = 0.0;
   settled = mix(settled, 0.03 + drift * (0.65 + 0.7 * patches) + groove * (0.22 + 0.38 * patches), bed);
 #endif
 float truckDust = clamp(settled * mix(0.42, 1.0, smoothstep(0.18, 0.82, patches * 0.62 + grainMid.r * 0.38)) * uDust, 0.0, 0.85);
+#ifdef TRUCK_WHEEL
+  truckDust *= uTireFinish.x;
+#endif
 vec3 soil = mix(vec3(0.235, 0.158, 0.092), vec3(0.300, 0.165, 0.070), bed) * (0.78 + 0.44 * grainMid.r);
 diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 + (patches - 0.5) * 0.14), soil, truckDust);
 `;
@@ -196,10 +202,10 @@ reflectedLight.indirectSpecular += mix(vec3(0.24, 0.29, 0.22), vec3(1.0, 0.76, 0
   (grazing * uRim * truckAO * (1.0 - 0.6 * truckDust) * smoothstep(-0.55, 0.35, upward));
 `;
 
-function finish(source, kind, field, grain, wheel) {
+function finish(source, kind, field, grain, tire) {
   const spec = FINISH[kind];
   const material = source.clone();
-  material.defines = { ...material.defines, ...(wheel ? { TRUCK_WHEEL: '' } : {}) };
+  material.defines = { ...material.defines, ...(tire ? { TRUCK_WHEEL: '' } : {}) };
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, {
       uGrain: { value: grain }, uOpen: { value: field.texture },
@@ -207,12 +213,16 @@ function finish(source, kind, field, grain, wheel) {
       uSun: { value: FOREST_SUN.clone().normalize() },
       uBump: { value: spec.bump }, uWear: { value: spec.wear }, uDust: { value: spec.dust }, uRim: { value: spec.rim },
     });
+    if (tire) shader.uniforms.uTireFinish = tire;
     shader.vertexShader = VERTEX + shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\nvRest = restPosition;\nvRestNormal = restNormal;\nvTruckNormal = mat3(modelMatrix) * objectNormal;');
     shader.fragmentShader = FRAGMENT + shader.fragmentShader
       .replace('#include <color_fragment>', SURFACE)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor += ((patches - 0.5) + (grainMid.r - 0.5) * 0.7) * uWear * (1.0 - 0.75 * roof);
+        #ifdef TRUCK_WHEEL
+          roughnessFactor *= mix(1.0, 0.72, uTireFinish.y);
+        #endif
         roughnessFactor = clamp(mix(roughnessFactor, 0.94, truckDust), 0.08, 1.0);`)
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - truckDust;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -220,7 +230,7 @@ function finish(source, kind, field, grain, wheel) {
         normal = normalize(normal - (relief - normal * dot(relief, normal)) * (uBump + 0.22 * truckDust) * (1.0 - 0.8 * roof));`)
       .replace('#include <aomap_fragment>', LIGHT);
   };
-  material.customProgramCacheKey = () => 'truck-finish' + (wheel ? '-wheel' : '');
+  material.customProgramCacheKey = () => 'truck-finish' + (tire ? '-wheel' : '');
   return material;
 }
 
@@ -250,27 +260,32 @@ export function finishTruck(asset) {
     return { position: new THREE.BufferAttribute(p, 3), normal: new THREE.BufferAttribute(n, 3), index: mesh.geometry.index };
   }
   const grain = grainTexture();
-  const shared = new Map();
+  const sharedFields = new Map();
+  const wheelFinishes = new Map();
   for (const [frame, meshes] of groups) {
     const wheel = frame !== chassis;
     const parts = meshes.map(mesh => rest(mesh, frame));
     // Wheels fill the arches of the body field. Left wheels share one field, as do right ones.
     const key = wheel ? meshes[0].geometry.uuid : 'body';
-    let entry = shared.get(key);
-    if (!entry) {
+    let field = sharedFields.get(key);
+    if (!field) {
       const occluders = wheel ? parts : [...groups.values()].flat().map(mesh => rest(mesh, chassis));
-      entry = { field: openField(occluders, wheel ? 0.003 : 0.0045), materials: new Map() };
-      shared.set(key, entry);
+      field = openField(occluders, wheel ? 0.003 : 0.0045);
+      sharedFields.set(key, field);
     }
+    const tire = wheel ? { value: new THREE.Vector2(1, 0) } : null;
+    if (tire) wheelFinishes.set(frame, tire);
+    const materials = new Map();
     meshes.forEach((mesh, i) => {
       const kind = family(mesh.material);
       if (!kind) return;
       mesh.geometry.setAttribute('restPosition', parts[i].position);
       mesh.geometry.setAttribute('restNormal', parts[i].normal);
-      if (!entry.materials.has(mesh.material)) {
-        entry.materials.set(mesh.material, finish(mesh.material, kind, entry.field, grain, wheel));
+      if (!materials.has(mesh.material)) {
+        materials.set(mesh.material, finish(mesh.material, kind, field, grain, tire));
       }
-      mesh.material = entry.materials.get(mesh.material);
+      mesh.material = materials.get(mesh.material);
     });
   }
+  return wheelFinishes;
 }

@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { timberMaterial } from './trail-layout.js';
-import { makeRoadLine, makeSigns } from './trail-signs.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const BOARDS = { plank: 0x877052, pale: 0x9a8262, mid: 0x75604a, frame: 0x5c4b39, rails: 0x6b5742 };
@@ -127,40 +126,25 @@ function bake(entries, frame = new THREE.Matrix4()) {
   return result;
 }
 
-// The Blender gates only give the places: painted boards and worn lines replace them.
-export function buildRoadProps(asset, road, terrain) {
+export function buildRoadBridge(asset, road) {
   asset.updateMatrixWorld(true);
-  const boards = [], posts = [], centres = {};
+  const boards = [];
   asset.traverse(mesh => {
     if (!mesh.isMesh) return;
-    let name = '';
-    for (let node = mesh; node; node = node.parent) if (node.name) name = /^(Bridge_|CP\d|Start_|Finish_)/.test(node.name) ? node.name : name;
-    const material = mesh.material.name;
-    if (name.startsWith('Bridge_')) {
-      const kind = Object.keys(BOARDS).reverse().find(key => material.includes(key)) ?? 'plank';
-      boards.push({ mesh, tint: new THREE.Color(BOARDS[kind]) });
-    } else if (/_(Post|Plate|Number)$/.test(name)) {
-      const box = new THREE.Box3().setFromObject(mesh, true);
-      centres[name] = box.getCenter(new THREE.Vector3());
-      if (name.endsWith('_Post')) posts.push({ name: name.slice(0, -5), box });
-    }
+    let owner = mesh;
+    while (owner && !owner.name.startsWith('Bridge_')) owner = owner.parent;
+    if (!owner) return;
+    const kind = Object.keys(BOARDS).reverse().find(key => mesh.material.name.includes(key)) ?? 'plank';
+    boards.push({ mesh, tint: new THREE.Color(BOARDS[kind]) });
   });
   // Bake along the deck so the timber grain follows the boards.
-  const middle = road.at((road.nearest(-2.92, 0.2)).station);
+  const middle = road.at(road.nearest(-2.92, 0.2).station);
   const deck = new THREE.Mesh(bake(boards, new THREE.Matrix4().makeRotationY(-middle.yaw)), timberMaterial());
   deck.material.vertexColors = true;
   deck.rotation.y = middle.yaw;
   deck.castShadow = deck.receiveShadow = true;
-  const places = posts.map(({ name, box }) => {
-    const { x, z } = centres[name + '_Post'], plate = centres[name + '_Plate'], number = centres[name + '_Number'];
-    const gate = name.startsWith('Start') ? 0 : name.startsWith('Finish') ? road.gates.length - 1 : Number(name.slice(2, 4));
-    const ground = terrain.height(x, z, 3) ?? box.min.y;
-    return { x, z, ground, gate, height: box.max.y + 0.05 - ground, yaw: Math.atan2(number.x - plate.x, number.z - plate.z) };
-  });
-  const signs = makeSigns(places, road.gates.map(gate => /^\d/.test(gate.name) ? gate.name : gate.name.toUpperCase()));
   const group = new THREE.Group();
-  group.name = 'Road bridge and gates';
-  group.add(deck, signs, makeRoadLine(terrain, road.gates[0], { half: 0.43, depth: 0.075 }),
-    makeRoadLine(terrain, road.gates.at(-1), { half: 0.44, depth: 0.13, checkered: true }));
+  group.name = 'Road bridge';
+  group.add(deck);
   return group;
 }

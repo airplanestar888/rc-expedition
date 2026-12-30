@@ -1,6 +1,6 @@
 
 import * as THREE from 'three';
-import { hikingTrailMask, onFootbridge } from './trail-layout.js';
+import { CHALLENGE_CLEARING, clearingMask, hikingTrailMask, onFootbridge } from './trail-layout.js';
 import { loopDistance } from './forest-loop.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -225,7 +225,7 @@ function plantShape(shape, material, rows, kind, groups, size = 4.5) {
     mesh.computeBoundingSphere();
     mesh.boundingSphere.radius += 0.22;
     groups.add(mesh);
-    result.push({ mesh, total: tile.length, kind });
+    result.push(mesh);
   }
   return result;
 }
@@ -300,14 +300,15 @@ export async function growForest({ visual, terrain, trunks, path, bark, software
     Understory: photoPlant(canopyMap, '#b8cd90', 0.038, 0.48, true),
     Canopy: photoPlant(canopyMap, '#c8d494', 0.077, 0.48),
   };
-  function place(kind, x, z, scale, height = 0) {
+  function place(kind, x, z, scale, placement = 'forest') {
     if (terrain.waterHeight(x, z) != null || (!terrain.road && onFootbridge(x, z))) return;
-    if ((terrain.trailMask ?? hikingTrailMask)(x, z) > (kind === 'Grass' ? 0.55 : 0.08)) return;
-    if (terrain.routeDistance?.(x, z) < (kind === 'Grass' ? 0.45 : 0.55)) return;
+    if (placement === 'forest' && (terrain.trailMask ?? hikingTrailMask)(x, z) > (kind === 'Grass' ? 0.55 : 0.08)) return;
+    if (placement !== 'clearing' && terrain.routeDistance?.(x, z) < (kind === 'Grass' ? 0.45 : 0.55)) return;
+    if (terrain.challenge && kind !== 'Grass' && clearingMask(x, z) > 0.24) return;
     const hit = terrainHeight(terrain, x, z);
     if (!hit || hit.normal.y < 0.48 || hit.timeOfImpact < 0.67) return;
     if (trunks.some(tree => Math.hypot(x - tree.x, z - tree.z) < tree.radius * 0.84)) return;
-    const y = 3.4 - hit.timeOfImpact + height - 0.007;
+    const y = 3.4 - hit.timeOfImpact - 0.007;
     plants[kind].push([x, y, z, scale, rng() * TAU, (rng() - 0.5) * 0.14,
       (rng() - 0.5) * 0.20, rng()]);
   }
@@ -347,6 +348,27 @@ export async function growForest({ visual, terrain, trunks, path, bark, software
       if (verge < 0.66 || drift < 0.05 + rng() * 0.7) continue;
       const kind = verge > 0.95 && i % 13 === 0 ? 'Ferns' : verge > 0.88 && i % 7 === 0 ? 'Understory' : 'Grass';
       place(kind, x, z, kind === 'Grass' ? 0.40 + rng() * 0.62 : 0.42 + rng() * 0.46);
+    }
+  }
+  if (terrain.challenge) {
+    for (const side of [-1, 1]) {
+      for (let x = -5.45; x < 1.45; x += 0.24) {
+        const z = 2.66 + side * (0.58 + rng() * 0.27);
+        place('Understory', x, z, 1.1 + rng() * 1.05, 'verge');
+        if (rng() > 0.35) place('Ferns', x + 0.12, z, 0.74 + rng() * 0.39, 'verge');
+      }
+      for (let z = -3.72; z < -1.86; z += 0.24) {
+        const x = 1.92 + side * (0.58 + rng() * 0.32);
+        place('Understory', x, z, 1.05 + rng() * 0.82, 'verge');
+      }
+    }
+    const meadow = CHALLENGE_CLEARING;
+    for (let x = meadow.x - meadow.rx; x <= meadow.x + meadow.rx; x += 0.14) {
+      for (let z = meadow.z - meadow.rz; z <= meadow.z + meadow.rz; z += 0.14) {
+        const px = x + (rng() - 0.5) * 0.11;
+        const pz = z + (rng() - 0.5) * 0.11;
+        if (rng() < clearingMask(px, pz)) place('Grass', px, pz, 0.26 + rng() * 0.24, 'clearing');
+      }
     }
   }
   const branches = [];
@@ -408,7 +430,7 @@ export async function growForest({ visual, terrain, trunks, path, bark, software
   limbs.receiveShadow = true;
   group.add(limbs);
 
-  const descriptors = [
+  const batches = [
     ...plantShape(fernClump(128, 8), materials.Ferns, plants.Ferns, 'Ferns', group),
     ...plantShape(grassClump(301, 15), materials.Grass, plants.Grass, 'Grass', group),
     ...plantShape(leafySpray(402, false), materials.Understory, plants.Understory, 'Understory', group),
@@ -417,24 +439,16 @@ export async function growForest({ visual, terrain, trunks, path, bark, software
   if (outer) {
     for (const [kind, shape] of [['Ferns', fernClump(77, 6)], ['Understory', leafySpray(402, false)], ['Canopy', leafySpray(602, true)]]) {
       const added = plantShape(shape, materials[kind], outer[kind], 'Outer ' + kind, group, 9);
-      for (const { mesh } of added) mesh.castShadow = false;
-      descriptors.push(...added);
-    }
-  }
-  function quality(high) {
-    for (const { mesh, total, kind } of descriptors) {
-      const outside = kind.startsWith('Outer');
-      const factor = outside ? 0.6 : kind === 'Grass' ? 0.42 : kind === 'Canopy' ? 0.55 : 0.72;
-      mesh.count = high ? total : Math.max(1, Math.ceil(total * factor));
-      mesh.castShadow = !outside && (kind === 'Canopy' || (high && kind !== 'Grass'));
+      for (const mesh of added) mesh.castShadow = false;
+      batches.push(...added);
     }
   }
   return { update(dt, eye, truck) {
     time.value += dt;
     sightline.eye.value.copy(eye);
     sightline.truck.value.copy(truck).y += 0.12;
-  }, quality,
-    active: () => descriptors.reduce((n, { mesh }) => n + mesh.count, 0),
+  },
+    active: () => batches.reduce((n, mesh) => n + mesh.count, 0),
     counts: Object.fromEntries(Object.entries(plants).map(([name, items]) => [name, items.length])) };
 }
 

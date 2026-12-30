@@ -1,6 +1,6 @@
 
 import * as THREE from 'three';
-import { hikingTrailMask } from './trail-layout.js';
+import { hikingTrailMask, rockClimbCenter } from './trail-layout.js';
 
 const smooth = THREE.MathUtils.smoothstep;
 const point = new THREE.Vector3();
@@ -411,7 +411,7 @@ function leafGeometry(long) {
   return shape;
 }
 
-export function scatterForest(terrain, info, trunks) {
+export function scatterForest(terrain, info, trunks, stoneMaterial) {
   const group = new THREE.Group();
   group.name = 'Instanced woodland litter';
   const rng = random(246773);
@@ -470,6 +470,33 @@ export function scatterForest(terrain, info, trunks) {
   twigs.count = twigCount;
   twigs.receiveShadow = true;
   group.add(twigs);
+  if (info.challenge) {
+    const chips = new THREE.IcosahedronGeometry(1, 1);
+    const field = Array.from({ length: chips.attributes.position.count }, () => [0.55, 0, 0.91, 0]).flat();
+    chips.setAttribute('forestData', new THREE.Float32BufferAttribute(field, 4));
+    const scree = new THREE.InstancedMesh(chips, stoneMaterial, 132);
+    const stoneColors = ['#d4c9ab', '#dad9cf', '#c9d0ba', '#e3d5bc'];
+    let count = 0;
+    for (let i = 0; i < scree.count; i++) {
+      const z = -3.42 + rng() * 1.78;
+      const offset = (rng() - 0.5) * 1.48;
+      const x = rockClimbCenter(z) + offset;
+      const hit = terrain.cast({ x, y: 2.5, z }, down, 2.2);
+      if (!hit || hit.normal.y < 0.50 || /Root|Trunk/.test(terrain.solid.get(hit.collider.handle))) continue;
+      const size = 0.008 + rng() ** 2 * (Math.abs(offset) < 0.25 ? 0.014 : 0.067);
+      dummy.position.set(x, 2.5 - hit.timeOfImpact, z);
+      dummy.quaternion.setFromUnitVectors(axis, normal.copy(hit.normal).normalize())
+        .multiply(yaw.setFromAxisAngle(axis, rng() * Math.PI * 2));
+      dummy.scale.set(size * 1.42, size * 0.42, size);
+      dummy.updateMatrix();
+      scree.setMatrixAt(count, dummy.matrix);
+      scree.setColorAt(count++, color.set(stoneColors[i % stoneColors.length]));
+    }
+    scree.name = 'Loose stones on the climb';
+    scree.count = count;
+    scree.receiveShadow = true;
+    group.add(scree);
+  }
   return { group, leaves: counts[0] + counts[1], twigs: twigCount };
 }
 

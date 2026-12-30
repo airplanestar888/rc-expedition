@@ -27,7 +27,7 @@ export function creekReflection(visual, stream, terrainInfo, uniforms, software)
   uniforms.texture.value = mirror.getRenderTarget().texture;
 
   let last = -Infinity;
-  let interval = software ? 145 : 76;
+  const interval = software ? 140 : 92;
   const update = mirror.onBeforeRender;
   const inverse = new THREE.Matrix4();
   const previousCamera = new THREE.Vector3(Infinity, Infinity, Infinity);
@@ -51,12 +51,6 @@ export function creekReflection(visual, stream, terrainInfo, uniforms, software)
     } finally {
       stream.visible = visible;
     }
-  };
-  return high => {
-    mirror.visible = high;
-    uniforms.ready.value = 0;
-    last = -Infinity;
-    interval = software ? 140 : 92;
   };
 }
 

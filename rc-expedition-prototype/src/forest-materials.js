@@ -13,15 +13,35 @@ const VERTEX_FIELDS = [
   'vForestData = forestData;',
   'vForestWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;',
   'vForestNormal = normalize( mat3(modelMatrix) * normal );',
+  '#ifdef USE_INSTANCING',
+  '  vForestWorld = ( modelMatrix * instanceMatrix * vec4( transformed, 1.0 ) ).xyz;',
+  '  vForestNormal = inverseTransformDirection( transformedNormal, viewMatrix );',
+  '#endif',
 ].join('\n');
+
+const TIRE_CONTACT = `
+uniform vec4 uTireContacts[4];
+
+float tireContactOcclusion(vec3 surfacePoint) {
+  float occlusion = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec4 contact = uTireContacts[i];
+    vec2 d = (surfacePoint.xz - contact.xz) / vec2(0.057, 0.067);
+    float heightMask = 1.0 - smoothstep(0.012, 0.078, abs(surfacePoint.y - contact.y));
+    occlusion = max(occlusion, exp(-1.2 * dot(d, d)) * contact.w * heightMask);
+  }
+  return 0.752 * occlusion;
+}
+`;
 
 const COMMON = `
 varying vec4 vForestData;
 varying vec3 vForestWorld;
 varying vec3 vForestNormal;
-uniform vec4 uTireContacts[4];
 uniform vec4 uUnderbodyContact;
 uniform vec2 uCreekLevel;
+
+${TIRE_CONTACT}
 
 float forestHash(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -33,17 +53,10 @@ float forestNoise(vec2 p) {
              mix(forestHash(i + vec2(0.0, 1.0)), forestHash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 float forestContact() {
-  float occlusion = 0.0;
-  for (int i = 0; i < 4; i++) {
-    vec4 p = uTireContacts[i];
-    vec2 d = (vForestWorld.xz - p.xz) / vec2(0.057, 0.067);
-    float heightMask = 1.0 - smoothstep(0.012, 0.078, abs(vForestWorld.y - p.y));
-    occlusion = max(occlusion, exp(-1.2 * dot(d, d)) * p.w * heightMask);
-  }
   vec2 d = (vForestWorld.xz - uUnderbodyContact.xz) / vec2(0.192, 0.234);
   float underbody = exp(-1.26 * dot(d, d)) *
     (1.0 - smoothstep(0.045, 0.17, abs(vForestWorld.y - uUnderbodyContact.y)));
-  return clamp(0.94 * occlusion + 0.78 * underbody, 0.0, 0.96);
+  return clamp(tireContactOcclusion(vForestWorld) + 0.78 * underbody, 0.0, 0.96);
 }
 `;
 
@@ -83,6 +96,11 @@ float mossPatch = smoothstep(0.50, 0.74, forestNoise(xy * 1.7 + 21.0) * 0.66 + g
 vec3 mossTone = vec3(0.150, 0.150, 0.026) * (0.55 + 0.7 * forestNoise(xy * 46.0)) * (0.35 + 4.6 * surfaceColor.g);
 diffuseColor.rgb *= mix(surfaceColor.rgb * hue * variation * mix(1.05, 0.78, wet), mossTone, mossPatch * 0.70);
 diffuseColor.rgb *= 1.0 - 0.30 * margin;
+#ifdef FOREST_MEADOW
+  float meadow = 1.0 - smoothstep(0.53, 1.12, length((xy - uMeadow.xy) / uMeadow.zw));
+  vec3 meadowGrass = vec3(0.117, 0.158, 0.044) * (0.68 + 0.36 * grain + 0.16 * strata);
+  diffuseColor.rgb = mix(diffuseColor.rgb, meadowGrass, meadow * 0.84);
+#endif
 `;
 
 const SHELL_MAPS = `
@@ -160,7 +178,36 @@ export function createContactField() {
   };
 }
 
-export function createForestMaterial(kind, textures, contacts, creek) {
+export function addDeckContactShadows(material, contacts, shadeUnderbody) {
+  const timberShader = material.onBeforeCompile;
+  const body = shadeUnderbody ? contacts.body : { value: new THREE.Vector4(0, 0, 0, 0) };
+  material.onBeforeCompile = shader => {
+    timberShader(shader);
+    shader.uniforms.uTireContacts = contacts.tires;
+    shader.uniforms.uDeckBody = body;
+    shader.vertexShader = 'varying vec3 vDeckPoint;\n' + shader.vertexShader
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 deckPoint = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          deckPoint = instanceMatrix * deckPoint;
+        #endif
+        vDeckPoint = (modelMatrix * deckPoint).xyz;`);
+    shader.fragmentShader = `varying vec3 vDeckPoint;
+      uniform vec4 uDeckBody;
+      ${TIRE_CONTACT}
+    ` + shader.fragmentShader
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+        float tireOcclusion = tireContactOcclusion(vDeckPoint);
+        reflectedLight.indirectDiffuse *= 1.0 - tireOcclusion * 0.78;
+        reflectedLight.directDiffuse *= 1.0 - tireOcclusion * 0.58;`)
+      .replace('#include <opaque_fragment>', `
+        vec3 d = (vDeckPoint - uDeckBody.xyz) / vec3(.17, .15, .24);
+        outgoingLight *= 1.0 - 0.93 * uDeckBody.w * exp(-dot(d, d));
+        #include <opaque_fragment>`);
+  };
+}
+
+export function createForestMaterial(kind, textures, contacts, creek, meadow) {
   const isGround = kind === 'ground';
   const material = new THREE.MeshStandardMaterial({
     name: 'Forest ' + kind,
@@ -168,7 +215,7 @@ export function createForestMaterial(kind, textures, contacts, creek) {
     roughness: 0.86,
     metalness: 0,
   });
-  material.customProgramCacheKey = () => 'forest-v2-' + kind;
+  material.customProgramCacheKey = () => 'forest-v2-' + kind + (meadow ? '-meadow' : '');
   material.onBeforeCompile = shader => {
     shader.uniforms.uTireContacts = contacts.tires;
     shader.uniforms.uUnderbodyContact = contacts.body;
@@ -182,6 +229,10 @@ export function createForestMaterial(kind, textures, contacts, creek) {
       shader.uniforms['u' + label + 'Detail'] = { value: textures[source].detail };
     }
     if (kind === 'bark') packHeader += '#define FOREST_BARK\n';
+    if (meadow) {
+      packHeader += '#define FOREST_MEADOW\nuniform vec4 uMeadow;\n';
+      shader.uniforms.uMeadow = { value: new THREE.Vector4(meadow.x, meadow.z, meadow.rx, meadow.rz) };
+    }
     shader.vertexShader = VERTEX_HEADER + '\n' + shader.vertexShader.replace('#include <begin_vertex>', VERTEX_FIELDS);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + packHeader + COMMON)

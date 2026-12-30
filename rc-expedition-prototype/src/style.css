@@ -51,8 +51,6 @@ kbd { color: var(--text); display: inline-block; border: 1px solid var(--edge); 
 .wheel[data-state="wet"] .lamp { background: var(--water); }
 .stroke { grid-column: 1 / -1; height: 2px; border-radius: 4px; overflow: hidden; background: #8b9d8f35; }
 .stroke i { display: block; height: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left; }
-.loading { position: fixed; top: 47%; left: 50%; transform: translate(-50%, -50%); max-width: 80vw; padding: 14px 18px; border: 1px solid var(--edge); border-radius: 8px; background: #151c18; }
-body:not([data-ready="true"]) .top, body:not([data-ready="true"]) .bottom { visibility: hidden; }
 @media (max-width: 760px) {
   .top { padding: 16px 15px 32px; gap: 6px; }
   .bottom { padding: 35px 14px 42px; }
@@ -109,12 +107,18 @@ summary { list-style: none; padding: 7px 11px; }
 .maps a:hover { background: #ffffff1f; }
 .maps a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .maps a[aria-current] { background: #ffd398; color: #231a0d; font-weight: 600; }
-.course { position: fixed; top: 74px; left: 50%; transform: translateX(-50%); padding: 7px 16px; border-radius: 20px; background: #14191299; color: #fff7e5; font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.course { position: fixed; top: 74px; left: 50%; transform: translateX(-50%); display: grid; gap: 3px; width: max-content; max-width: calc(100% - 28px); padding: 7px 16px; border-radius: 12px; background: #141912b8; color: #fff7e5; font-size: 14px; font-variant-numeric: tabular-nums; text-align: center; pointer-events: none; }
+body:not(.relaxed) .course { left: clamp(12px, 2.5vw, 28px); transform: none; text-align: left; }
+#course-guide { font-size: 12px; color: #e4dbc6; }
+#course-guide:empty { display: none; }
 .clean .course { display: none; }
 @media (max-width: 760px) {
   .top { flex-wrap: wrap; }
   .maps { order: 3; margin: 0 auto; }
   .course { top: 118px; }
+}
+@media (max-width: 520px) {
+  body:not(.relaxed) .course { max-width: 44vw; padding-inline: 10px; }
 }
 
 .finish { position: fixed; inset: max(84px, 12vh) 0 auto; margin: 0 auto; width: min(370px, calc(100vw - 32px)); height: fit-content; padding: 26px 28px 24px; border: 1px solid #ffffff38; border-radius: 20px; background: #111910f0; color: #fff7e5; text-align: center; box-shadow: 0 18px 60px #0a0f0aa8; z-index: 5; animation: finish-in .35s ease-out; }

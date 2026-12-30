@@ -15,19 +15,19 @@ import { DriveInput, drivingKeys } from './drive-input.js';
 import { fitForestLoop, loopSites, loopMask, makeTrailFlags } from './forest-loop.js';
 import { createLens } from './cinema.js';
 import { mountForestEdge } from './forest-edge.js';
-import { buildRoadProps, createRoad, fitRoad } from './road-track.js';
-import { COURSES, CourseProgress, makeCourseFlags, routeDistance, STAGES, stageFrom } from './stages.js';
+import { buildRoadBridge, createRoad, fitRoad } from './road-track.js';
+import { ControlPractice, COURSES, CourseProgress, makeCourseFlags, routeDistance, STAGES, stageFrom } from './stages.js';
 import { finishTruck } from './truck-finish.js';
 import { DriveLog } from './drive-log.js';
-import './style.css';
 
 const mount = document.querySelector('#view');
 const message = document.querySelector('#loading');
+const loadingStatus = document.querySelector('#loading-status');
+const loadingProgress = document.querySelector('#loading-progress');
 const locations = document.querySelector('#location');
 const resetButton = document.querySelector('#reset');
 const soundButton = document.querySelector('#sound');
 const volumeControl = document.querySelector('#volume');
-const graphics = document.querySelector('#graphics');
 const speedText = document.querySelector('#speed');
 const surfaceText = document.querySelector('#surface');
 const driveMode = document.querySelector('#drive-mode');
@@ -37,9 +37,12 @@ const wheelCards = WHEELS.map(label => {
 });
 const parameters = new URLSearchParams(location.search);
 const stage = stageFrom(parameters);
+document.querySelector('#loading-stage').textContent = STAGES.find(entry => entry.id === stage).name;
 const relaxed = stage !== 'forest';
 const onRoad = stage === 'track';
-const courseText = document.querySelector('#course');
+const courseHUD = document.querySelector('#course');
+const courseText = document.querySelector('#course-status');
+const courseGuide = document.querySelector('#course-guide');
 const input = new DriveInput();
 const controls = () => input.sample();
 const menu = document.querySelector('#menu');
@@ -79,16 +82,91 @@ async function json(url) {
   return response.json();
 }
 
+function loadingStep(step, text) {
+  loadingProgress.value = step;
+  loadingStatus.textContent = text;
+}
+
+function fitStageShadow(sun, { minX, maxX, minZ, maxZ }) {
+  // Cover the playable surfaces and the banks in light space. Keep the
+  // projection fixed so the edge of a tree's shadow never follows the RC.
+  const direction = FOREST_SUN.clone().normalize();
+  const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), direction).normalize();
+  const up = direction.clone().cross(right);
+  const centre = sun.target.position.set((minX + maxX) / 2, 1.25, (minZ + maxZ) / 2);
+  sun.position.copy(centre).addScaledVector(direction, 28);
+  const corners = new THREE.Box2();
+  const offset = new THREE.Vector3();
+  for (const x of [minX - 0.8, maxX + 0.8]) {
+    for (const y of [-0.6, 3.2]) {
+      for (const z of [minZ - 0.8, maxZ + 0.8]) {
+        offset.set(x, y, z).sub(centre);
+        corners.expandByPoint(new THREE.Vector2(offset.dot(right), offset.dot(up)));
+      }
+    }
+  }
+  const camera = sun.shadow.camera;
+  camera.left = corners.min.x;
+  camera.right = corners.max.x;
+  camera.bottom = corners.min.y;
+  camera.top = corners.max.y;
+  camera.near = 0.5;
+  camera.far = 48;
+  camera.updateProjectionMatrix();
+}
+
+async function warmStage(renderer, scene, camera) {
+  const target = new THREE.WebGLRenderTarget(256, 160, {
+    type: renderer.extensions.has('EXT_color_buffer_float') ? THREE.HalfFloatType : THREE.UnsignedByteType,
+  });
+  const culled = [];
+  try {
+    renderer.setRenderTarget(target);
+    await renderer.compileAsync(scene, camera);
+    // Upload off-screen forest tiles in this low-resolution pass as well.
+    scene.traverseVisible(object => {
+      if (object.geometry && object.frustumCulled) {
+        culled.push(object);
+        object.frustumCulled = false;
+      }
+    });
+    renderer.render(scene, camera);
+  } finally {
+    for (const object of culled) object.frustumCulled = true;
+    renderer.setRenderTarget(null);
+    target.dispose();
+  }
+}
+
+async function waitForStageFrame(gl) {
+  const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  if (!fence) return;
+  gl.flush();
+  try {
+    let status;
+    do {
+      await new Promise(requestAnimationFrame);
+      status = gl.clientWaitSync(fence, 0, 0);
+    } while (status === gl.TIMEOUT_EXPIRED);
+    if (status === gl.WAIT_FAILED) throw new Error('The first frame could not be rendered.');
+  } finally {
+    gl.deleteSync(fence);
+  }
+}
+
 async function start() {
   const path = import.meta.env.BASE_URL + 'assets/';
   const loader = createLoader();
-  const [truck, terrainAsset, vehicleInfo, terrainInfo] = await Promise.all([
+  const [truck, terrainAsset, vehicleInfo, terrainInfo, markerAsset] = await Promise.all([
     loader.loadAsync(path + 'rc-crawler-v01.glb'),
     loader.loadAsync(path + (onRoad ? 'rc-forest-track-v01.glb' : 'rc-forest-terrain-v01.glb')),
     json(path + 'vehicle.json'),
     json(path + (onRoad ? 'track.json' : 'terrain.json')),
+    stage === 'forest' ? loader.loadAsync(path + 'rc-trail-marker-wood.glb') : null,
     RAPIER.init(),
+    import('./style.css'),
   ]);
+  loadingStep(1, 'Building the forest and loading textures…');
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#818d93');
   scene.fog = new THREE.Fog('#818d93', 11, 29);
@@ -103,8 +181,6 @@ async function start() {
   const debug = gl.getExtension('WEBGL_debug_renderer_info');
   const gpu = debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : '';
   const software = /swiftshader|llvmpipe|software/i.test(gpu);
-  const chooseQuality = parameters.get('quality') ?? preference('quality') ?? (software ? 'low' : 'high');
-  graphics.value = chooseQuality === 'low' ? 'low' : 'high';
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.AgXToneMapping;
@@ -117,15 +193,12 @@ async function start() {
   const sun = new THREE.DirectionalLight(0xffd097, 4.75);
   sun.castShadow = true;
   const shadow = sun.shadow;
-  shadow.mapSize.setScalar(software ? 1024 : 2048);
+  shadow.mapSize.setScalar(Math.min(renderer.capabilities.maxTextureSize, software ? 1536 : 2048));
   shadow.radius = 2.4;
   shadow.autoUpdate = false;
-  shadow.camera.left = shadow.camera.bottom = -3.6;
-  shadow.camera.right = shadow.camera.top = 3.6;
-  shadow.camera.near = 0.5;
-  shadow.camera.far = 19;
   shadow.normalBias = 0.0035;
   shadow.bias = -0.00013;
+  fitStageShadow(sun, terrainInfo.bounds);
   scene.add(sky, sun, sun.target);
   const world = createWorld();
   const road = onRoad ? createRoad(terrainInfo) : null;
@@ -137,12 +210,14 @@ async function start() {
     fitForestLoop(terrainAsset.scene);
     terrainInfo.trailMask = loopMask;
   } else {
-    fitHikingTerrain(terrainAsset.scene);
+    fitHikingTerrain(terrainAsset.scene, { challenge: true });
+    terrainInfo.challenge = true;
     terrainInfo.routeDistance = routeDistance(COURSES.forest);
   }
   const terrain = mountTerrain(world, terrainAsset.scene, terrainInfo);
   terrain.trailMask = terrainInfo.trailMask;
   terrain.routeDistance = terrainInfo.routeDistance;
+  terrain.challenge = terrainInfo.challenge;
   if (road) {
     terrain.road = road;
     terrain.shafts = [0.4, 3.1, 5.6, 8.2, 12.6, 15.4, 19.2, 22.6, 26.4].map((station, i) => {
@@ -153,14 +228,14 @@ async function start() {
   }
   // Ground queries only answer after a step.
   if (road) world.step();
-  const bridge = road ? buildRoadProps(terrainAsset.scene, road, terrain) : mountFootbridge(world, terrain, relaxed);
+  const bridge = road ? buildRoadBridge(terrainAsset.scene, road) : mountFootbridge(world, terrain, relaxed);
   scene.add(truck.scene);
   const rim = new THREE.DirectionalLight(0xffe1ae, 1.30);
   rim.position.set(-4.5, 1.5, 1.6);
   truck.scene.traverse(node => {
     if (node.isMesh && node.material.name.includes('orange')) node.material.roughness = 0.30;
   });
-  finishTruck(truck.scene);
+  const wheelFinishes = finishTruck(truck.scene);
   scene.add(rim);
   world.step();
   if (road) scene.add(mountForestEdge(world, terrain, road.fence()));
@@ -215,36 +290,18 @@ async function start() {
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
   };
-  function applyQuality() {
-    const high = graphics.value === 'high';
-    forest.quality(high);
-    effects.high = high;
-    renderer.setPixelRatio(Math.min(software ? (high ? 1.0 : 0.62) : (high ? 1.5 : 1.0), devicePixelRatio));
-    const resolution = high ? (software ? 1024 : 1536) : 768;
-    if (shadow.mapSize.x !== resolution) {
-      shadow.mapSize.setScalar(resolution);
-      shadow.map?.dispose();
-      shadow.map = null;
-    }
-    shadow.needsUpdate = true;
-    resize();
-  }
-  graphics.addEventListener('change', () => {
-    preference('quality', graphics.value);
-    applyQuality();
-    graphics.blur();
-  });
+  renderer.setPixelRatio(Math.min(software ? 1 : 1.5, devicePixelRatio));
   new ResizeObserver(resize).observe(mount);
-  applyQuality();
+  resize();
 
   const rover = new Rover(world, terrain, vehicleInfo, { relaxed });
-  const model = new RoverModel(truck.scene, vehicleInfo, rover);
+  const model = new RoverModel(truck.scene, vehicleInfo, rover, wheelFinishes);
   const chase = new ChaseCamera(camera, terrain);
   const course = COURSES[stage];
-  const progress = new CourseProgress(road ? road.gates : course.gates);
-  const flags = course ? makeCourseFlags(terrain, course) : null;
+  const progress = onRoad ? new ControlPractice() : new CourseProgress(course.gates);
+  const flags = course ? makeCourseFlags(terrain, course, markerAsset?.scene) : null;
   if (flags) scene.add(flags.group);
-  courseText.hidden = false;
+  courseHUD.hidden = false;
   const sites = road ? road.sites : relaxed ? loopSites : {
     start: COURSES.forest.start,
     rootLine: terrainInfo.defaultSpawn,
@@ -267,7 +324,8 @@ async function start() {
   let pendingServo = 0;
   let reactionSteps = 0;
   let lightClock = 0;
-  const lastSunRoot = new THREE.Vector3(Infinity, Infinity, Infinity);
+  const lastShadowPosition = new THREE.Vector3(Infinity, Infinity, Infinity);
+  const lastShadowRotation = new THREE.Quaternion();
   const audioDirection = new THREE.Vector3();
   const audioUp = new THREE.Vector3();
   const signals = new DrivingSignals();
@@ -292,7 +350,9 @@ async function start() {
   });
   function simulationStep(command) {
     rover.step(command);
-    progress.step(rover.current.p, STEP, !!command.throttle);
+    model.updateTireFinish(STEP);
+    if (onRoad) progress.step(command, rover.speed, STEP);
+    else progress.step(rover.current.p, STEP, !!command.throttle);
     log.step(rover, command, heldKeys());
     if (++reactionSteps === 3) {
       const dt = STEP * reactionSteps;
@@ -318,7 +378,7 @@ async function start() {
   document.querySelector('#finish-stage').textContent = 'Stage ' + (stageIndex + 1) + ' of ' + STAGES.length;
   document.querySelector('#finish-title').textContent = following ? STAGES[stageIndex].name + ' complete' : 'Expedition complete';
   document.querySelector('#finish-note').textContent = following
-    ? 'Next: ' + following.name + '. ' + following.note : 'That was the last and hardest trail.';
+    ? 'Next: ' + following.name + '. ' + following.note : 'Rocky overlook conquered. You made it back to the clearing.';
   const link = new URL((following ?? STAGES[0]).href, location.href);
   if (parameters.has('test')) link.searchParams.set('test', '');
   nextStage.href = link.href;
@@ -329,7 +389,7 @@ async function start() {
     menu.open = false;
     const time = document.querySelector('#finish-time');
     time.hidden = !progress.timed;
-    time.textContent = progress.time.toFixed(1) + ' s';
+    time.textContent = progress.timed ? progress.time.toFixed(1) + ' s' : '';
     finishCard.show();
     nextStage.focus();
   }
@@ -342,8 +402,10 @@ async function start() {
     const respawn = checkpoint && name === 'start' && !progress.finished ? course?.respawn?.[progress.next] : null;
     const site = respawn ?? sites[name] ?? sites.start;
     rover.settle(site);
-    if (respawn) progress.resume();
-    else progress.reset(road ? road.from(site) : course.from[name] ?? 1, name === 'start' || !sites[name]);
+    model.resetTireFinish();
+    if (onRoad) progress.reset();
+    else if (respawn) progress.resume();
+    else progress.reset(course.from[name] ?? 1, stage === 'forest' && (name === 'start' || !sites[name]));
     accumulator = 0;
     reactionSteps = 0;
     signals.reset(rover);
@@ -351,7 +413,7 @@ async function start() {
     lastSample.suspension = 0;
     pendingSplash = pendingImpact = pendingServo = 0;
     effects.reset();
-    lastSunRoot.set(Infinity, Infinity, Infinity);
+    shadow.needsUpdate = true;
     model.sync(1);
     chase.update(model.root, 0, true, cameraContext());
     telemetry(rover);
@@ -360,6 +422,7 @@ async function start() {
   }
 
   window.addEventListener('keydown', event => {
+    if (document.body.dataset.ready !== 'true') return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.code === 'KeyL' && !event.repeat) inspector.hidden = !inspector.hidden;
     if (event.code === 'KeyC' && !event.repeat) cameraButton.click();
@@ -402,11 +465,12 @@ async function start() {
   if (parameters.has('test')) {
     window.rcProbe = {
       trace: () => log.rows,
-      course: () => ({ next: progress.next, finished: progress.finished, label: progress.label() }),
+      course: () => ({ next: progress.next, finished: progress.finished, label: progress.label(), guide: guide() }),
       place: (site, next) => {
         rover.settle(site);
+        model.resetTireFinish();
         progress.next = next;
-        progress.resume();
+        progress.resume?.();
       },
       setReviewCamera: pose => {
         if (!parameters.has('capture')) return;
@@ -433,7 +497,10 @@ async function start() {
         cameraGoal: chase.goal.toArray(), cameraPivot: chase.pivot.toArray(),
         cameraHeading: chase.heading.toArray(), cameraLook: chase.look.toArray(), root: model.root.position.toArray(),
         rootRotation: model.root.quaternion.toArray(),
-        visuals: model.wheels.map(o => ({ position: o.position.toArray(), rotation: o.quaternion.toArray() })) }),
+        visuals: model.wheels.map((o, i) => ({
+          position: o.position.toArray(), rotation: o.quaternion.toArray(),
+          dust: model.tireFinishes[i].x, wetness: model.tireFinishes[i].y,
+        })) }),
       capture: (key, steps, input) => {
         if (key) {
           locations.value = key;
@@ -444,6 +511,10 @@ async function start() {
       },
     };
   }
+  function guide() {
+    return onRoad ? progress.guide() : course.guides[progress.next] ?? '';
+  }
+
   function draw(alpha, dt) {
     model.sync(alpha);
     chase.update(model.root, dt, false, cameraContext());
@@ -455,16 +526,12 @@ async function start() {
     }
     forest.update(model, rover, dt, camera);
     lightClock += dt;
-    const fastShadows = graphics.value === 'high' && !software;
-    const minDelay = fastShadows ? 0.032 : 0.14;
-    if (lastSunRoot.distanceToSquared(model.root.position) > 0.045 ||
-        (lightClock >= minDelay && lastSunRoot.distanceToSquared(model.root.position) > 0.0013) ||
-        lightClock > 0.35) {
-      lastSunRoot.copy(model.root.position);
-      const step = 7.2 / shadow.mapSize.x;
-      sun.target.position.set(Math.round(lastSunRoot.x / step) * step, lastSunRoot.y,
-        Math.round(lastSunRoot.z / step) * step);
-      sun.position.copy(FOREST_SUN).add(sun.target.position);
+    const shadowInterval = software ? 0.16 : 0.09;
+    const vehicleMoved = lastShadowPosition.distanceToSquared(model.root.position) > 0.0012 ||
+      Math.abs(lastShadowRotation.dot(model.root.quaternion)) < 0.9999;
+    if (shadow.needsUpdate || (lightClock >= shadowInterval && vehicleMoved)) {
+      lastShadowPosition.copy(model.root.position);
+      lastShadowRotation.copy(model.root.quaternion);
       shadow.needsUpdate = true;
       lightClock = 0;
     }
@@ -498,10 +565,11 @@ async function start() {
     flags?.update(progress.next);
     const text = progress.label();
     if (courseText.textContent !== text) courseText.textContent = text;
+    const instruction = guide();
+    if (courseGuide.textContent !== instruction) courseGuide.textContent = instruction;
     if (progress.finished) finishStage();
     document.body.classList.toggle('moving', Math.abs(rover.speed) > 0.09);
-    if (graphics.value === 'high') lens(scene, camera, model.root.position);
-    else renderer.render(scene, camera);
+    lens(scene, camera, model.root.position);
   }
   function frame(now) {
     frameMs = now - (nowPrevious ?? now);
@@ -524,7 +592,14 @@ async function start() {
     }
     requestAnimationFrame(frame);
   }
+  loadingStep(2, 'Preparing tree geometry and shaders…');
+  await new Promise(requestAnimationFrame);
+  await warmStage(renderer, scene, camera);
+  loadingStep(3, 'Rendering the first frame and shadows…');
+  await new Promise(requestAnimationFrame);
   draw(1, 0);
+  await waitForStageFrame(gl);
+  loadingProgress.value = loadingProgress.max;
   document.body.dataset.ready = 'true';
   message.hidden = true;
   requestAnimationFrame(frame);
@@ -532,7 +607,8 @@ async function start() {
 
 start().catch(error => {
   console.error(error);
-  message.textContent = 'The prototype could not load. ' + error.message;
+  loadingProgress.hidden = true;
+  loadingStatus.textContent = 'The stage could not load. ' + error.message;
   document.body.dataset.ready = 'error';
 });
 

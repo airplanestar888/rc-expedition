@@ -135,7 +135,6 @@ export function createAtmosphere(scene, terrain) {
   scene.fog = new THREE.FogExp2(HAZE_SHADE, 0.066);
   return {
     update(dt) { time.value += dt; },
-    quality(high) { group.children.forEach((shaft, i) => { shaft.visible = high || i === 0 || i === 2 || i === 4; }); },
     probes, shafts: shafts.length,
   };
 }

@@ -79,6 +79,7 @@ export class DrivingSignals {
       submerged += depth / 4;
       Object.assign(prev, { spin: wheel.spin, stroke: wheel.length, surface, contact: wheel.contact, steering: wheel.steering });
       return { surface, contact: wheel.contact, spin: rollingSpeed, speed: supported, slip, load, splash, depth,
+        patchSpeed: driveVelocity, normalLoad: wheel.normalLoad,
         point: point ? { x: point.x, y: point.y, z: point.z } : null,
         heading: { x: this.heading.x, z: this.heading.z }, sideways };
     });

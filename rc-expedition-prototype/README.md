@@ -8,13 +8,13 @@ Run from this directory and open [127.0.0.1:4173](http://127.0.0.1:4173/).
 
 ## Maps
 
-The game opens on Track. Crossing the finish line shows a card that leads to the next stage. Any map can also be opened from the switcher at the top.
+The game opens on Controls. Each stage has a completion card that leads to the next lesson. Any stage can also be opened from the switcher at the top.
 
-1. [Track](http://127.0.0.1:4173/): the road from RC-Forest-Track-v01.blend, with a bridge, mud, five checkpoints and a finish.
-2. [Flags](http://127.0.0.1:4173/?flags): one lap of the easy woodland loop.
-3. [Forest](http://127.0.0.1:4173/?technical): the technical terrain. One lap of about 29 m around the whole forest: the hiking trail, the bridge, the rocky climb, the north ridge, the east valley, the stream, the south-east hill and back to the start.
+1. [Controls](http://127.0.0.1:4173/) uses the forest road to practise driving forward, steering, braking, and reversing.
+2. [Terrain](http://127.0.0.1:4173/?flags) is an untimed loop over a wooden bridge, dirt bends, and a shallow ford.
+3. [Challenge](http://127.0.0.1:4173/?technical) is a timed 30-metre run. A level trail through the undergrowth leads to a footbridge and a rocky climb to the ridge. The descent crosses the ford and loops back through the same undergrowth to finish in a grassy clearing. Individual locations are available for practice under **Settings → Location**.
 
-The clock starts with the first throttle input from the start line, and gates count in order. **R** resets the stage. On Forest it returns to the last checkpoint with the clock running, and **Shift + R** starts over. **node tests/stages.mjs** finishes Flags and Forest with keyboard input.
+The Challenge clock starts with the first throttle input, and gates count in order. **R** returns to the last checkpoint with the clock running, and **Shift + R** starts over. **node tests/stages.mjs** covers the control drills and verifies the Terrain and Challenge routes with keyboard input.
 
 **node tests/road.mjs** drives the whole road on three lines. To export the map again, run Blender in background mode on the track file with tools/export_assets.py, mode **track**.
 
@@ -22,9 +22,9 @@ The clock starts with the first throttle input from the start line, and gates co
 
 [Flags](http://127.0.0.1:4173/?flags) is an easy woodland loop. Follow the paper flags over the bridge, turn right on the far bank, and come back through shallow water. There is no forced steering. The original technical terrain is available from the map switcher or at [the technical trail](http://127.0.0.1:4173/?technical).
 
-Use **WASD** or the **arrow keys** to drive, **Space** to brake, **Shift** for slow speed, **C** for a higher camera, **H** to hide or restore the interface, and **R** to reset the selected location. **Shift + R** returns to the start. The menu offers locations, graphics and sound volume. Tap **Suara mati** to enable audio. Touch controls appear on coarse pointers and small screens.
+Use **WASD** or the **arrow keys** to drive, **Space** to brake, **Shift** for slow speed, **C** for a higher camera, **H** to hide or restore the interface, and **R** to reset the selected location. **Shift + R** returns to the start. The menu offers locations and sound volume. Touch controls appear on coarse pointers and small screens.
 
-Both modes use the same 4WD vehicle. The main loop adds grounded slope assistance, steering damping and a short coast. **Sinematik** adds depth-dependent focus and highlight glow. **Ringan** skips the lens pass and reduces foliage, reflections and shadow resolution. The technical route retains the original obstacles, crawling speed, wheel telemetry and uphill physics.
+Every stage uses the same 4WD vehicle and Cinematic graphics with depth-dependent focus and highlight glow. The Flags loop adds grounded slope assistance, steering damping and a short coast. Forest retains the original obstacles, crawling speed, wheel telemetry and uphill physics for practice.
 
 Run **node tests/forest-loop.mjs** to test short key taps, neutral and brake distances, hill restarts, the opening straight and a full circuit with discrete steering. **npm test** includes both the original terrain tests and the loop checks. The original recording scripts still target the technical terrain.
 
@@ -71,7 +71,7 @@ The review command uses the running local server and the saved pre-pass camera. 
 
 ## Live forest and sound
 
-High graphics adds full canopy instances, all sun shafts, and the local creek reflection. Low reduces foliage density and shadow resolution, and uses the woodland environment reflection on water. Fern and canopy textures use [CC0 scan atlases](public/forest/foliage-sources.json) on original instanced geometry.
+Cinematic graphics include the full canopy, sun shafts, and local creek reflection. Fern and canopy textures use [CC0 scan atlases](public/forest/foliage-sources.json) on original instanced geometry.
 
 Wheel contact, rolling speed, sideways slip and contact surface drive the tire effects. Damp banks emit mud, stream entry produces droplets and short wakes, and dry dust is limited to grounded tires on soil or gravel. The same measurements control the original Web Audio motor, gears, steering servo and surface sounds. Motor pitch follows wheel speed, not the throttle; load makes it louder and water muffles it. Tires are heard on what they touch: soil, gravel, mud, bridge planks or water, and airborne tires are silent on the ground layer. Wind comes in gusts that move the leaves with it. Sound is on by default and starts with the first key or click, as browsers require. Use the **Sound on** button to mute it, or the master volume slider. The choice is remembered. Ambient sound sources are positioned in the scene.
 

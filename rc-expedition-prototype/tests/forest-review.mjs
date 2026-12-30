@@ -23,7 +23,7 @@ const base = process.env.RC_TEST_URL || 'http://127.0.0.1:4173/';
 const snap = label => page.screenshot({path: fileURLToPath(new URL(label + '.png', out))});
 try {
   const reviewTrail = process.argv.includes('--trail');
-  await page.goto(base + '?test&capture&technical' + (reviewTrail ? '&quality=high' : ''));
+  await page.goto(base + '?test&capture&technical');
   await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 55_000 });
   assert.equal(await page.locator('body').getAttribute('data-ready'), 'true', failures.join('\n'));
   await page.addStyleTag({ content: '.top,.bottom{display:none!important}' });

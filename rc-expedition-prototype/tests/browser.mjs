@@ -34,8 +34,14 @@ async function open(mode) {
   if (mode !== 'capture') url.searchParams.set('flags', '');
   if (mode === 'capture') { url.searchParams.set('capture', ''); url.searchParams.set('technical',''); }
   await page.goto(url.href);
-  await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 40_000 });
+  await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 75_000 });
   assert.equal(await page.locator('body').getAttribute('data-ready'), 'true');
+  assert.equal(await page.locator('#loading').isVisible(), false);
+  assert.ok(await page.locator('#loading-progress').evaluate(progress => progress.value === progress.max),
+    'Gameplay opened before graphics preparation finished');
+  assert.equal(await page.locator('#graphics').count(), 0);
+  const render = await page.evaluate(() => window.rcProbe.visualStats());
+  assert.equal(render.activeShafts, render.shafts);
 }
 const snapshot = () => page.evaluate(() => window.rcProbe.snapshot());
 

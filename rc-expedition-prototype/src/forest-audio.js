@@ -2,6 +2,7 @@
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const lerp = (a, b, t) => a + (b - a) * t;
 const TAU = Math.PI * 2;
+const WOOD_TIRE_GAIN = 0.70;
 
 function rng(seed) {
   return () => {
@@ -52,24 +53,19 @@ function noise(ctx, seconds, seed, kind) {
   });
 }
 
-// A stream is many small bubbles over a faint wash. Plain noise only sounds like static.
+// Keep the stream bed a soft wash near the bridge. Tire splashes are separate.
 function brookBuffer(ctx, seconds, seed) {
   const wash = noiseLoop(ctx, seconds, seed, 'creek');
-  const channel = wash.getChannelData(0), length = channel.length, rate = ctx.sampleRate;
-  const random = rng(seed + 77);
+  const channel = wash.getChannelData(0);
+  const decay = Math.exp(-TAU * 450 / ctx.sampleRate);
   let low = 0;
-  for (let i = 0; i < length; i++) {
-    low = low * 0.93 + channel[i] * 0.07;
-    channel[i] = low * 0.30;
+  // Start the filter with the previous loop's tail to avoid a tick at the wrap.
+  for (let i = channel.length - Math.min(512, channel.length); i < channel.length; i++) {
+    low = lerp(channel[i], low, decay);
   }
-  for (let n = 0; n < seconds * 46; n++) {
-    const start = Math.floor(random() * length), pitch = 330 + 900 * random() ** 1.7;
-    const decay = 26 + random() * 50, level = 0.04 + 0.22 * random() ** 3, rise = 1.5 + random() * 5;
-    const count = Math.floor(rate * 4.5 / decay);
-    for (let i = 0; i < count; i++) {
-      const t = i / rate;
-      channel[(start + i) % length] += level * Math.sin(TAU * pitch * (t + rise * t * t / 2)) * Math.exp(-t * decay) * Math.min(1, t * 500);
-    }
+  for (let i = 0; i < channel.length; i++) {
+    low = lerp(channel[i], low, decay);
+    channel[i] = low * 0.38;
   }
   return wash;
 }
@@ -77,7 +73,9 @@ function brookBuffer(ctx, seconds, seed) {
 function transientBuffer(ctx, kind, seed) {
   let lower = 0;
   let prev = 0;
-  const seconds = { gravel: 0.118, suspension: 0.102, wet: 0.23, mud: 0.156, wood: 0.13 }[kind];
+  let spray = 0;
+  const sprayDecay = Math.exp(-TAU * 1020 / ctx.sampleRate);
+  const seconds = { gravel: 0.118, suspension: 0.102, wet: 0.125, wood: 0.042 }[kind];
   return makeBuffer(ctx, seconds, seed, (t, random) => {
     const w = 2 * random() - 1;
     lower = lower * 0.91 + 0.09 * w;
@@ -94,19 +92,34 @@ function transientBuffer(ctx, kind, seed) {
       return (knock + 0.42 * lower + 0.13 * w) * Math.exp(-t * 48) * attack;
     }
     if (kind === 'wood') {
-      const pitch = 1 + (seed % 7) * 0.035;
-      const plank = 0.50 * Math.sin(TAU * 176 * pitch * t) * Math.exp(-t * 30) + 0.30 * Math.sin(TAU * 318 * pitch * t) * Math.exp(-t * 44) +
-        0.12 * Math.sin(TAU * 710 * pitch * t) * Math.exp(-t * 80);
-      return (plank + 0.30 * lower * Math.exp(-t * 60)) * attack;
+      const pitch = 340 + (seed % 7) * 6;
+      const envelope = Math.min(1, t / 0.005) * Math.exp(-t * 62) * clamp((seconds - t) / 0.011);
+      return 0.49 * Math.sin(TAU * pitch * t) * envelope;
     }
-    if (kind === 'mud') {
-      const bubble = Math.sin(TAU * (221 * t - 380 * t * t));
-      return (0.76 * lower + 0.10 * w + 0.24 * bubble) * Math.exp(-t * 23) * attack;
-    }
-    const fizz = (0.30 * w + 0.80 * lower) * Math.exp(-t * 15);
-    const droplets = 0.14 * Math.sin(TAU * (1150 * t - 770 * t * t)) * Math.exp(-t * 24) +
-      (t > 0.069 ? 0.13 * Math.sin(t * 12143) * Math.exp(-(t - 0.069) * 44) : 0);
-    return (fizz + droplets) * attack;
+    spray = lerp(w, spray, sprayDecay);
+    const entry = Math.min(1, t / 0.007) * Math.exp(-t * 35);
+    const sprayTail = Math.exp(-(((t - 0.035) / 0.022) ** 2));
+    return (1.4 * lower * entry + 0.43 * spray * sprayTail) * clamp((seconds - t) / 0.015);
+  });
+}
+
+function mudBuffer(ctx, variant) {
+  const release = 0.026 + variant * 0.008;
+  const duration = release + 0.075;
+  const pressureDecay = Math.exp(-TAU * 215 / ctx.sampleRate);
+  const tearDecay = Math.exp(-TAU * (680 + variant * 125) / ctx.sampleRate);
+  let low = 0;
+  let wet = 0;
+  return makeBuffer(ctx, duration, 2099 + 91 * variant, (t, random) => {
+    const white = random() * 2 - 1;
+    low = lerp(white, low, pressureDecay);
+    wet = lerp(white, wet, tearDecay);
+    const press = Math.min(1, t / 0.007) * Math.exp(-t * 49);
+    const peeled = t - release;
+    const tear = peeled > 0 ? Math.min(1, peeled / 0.004) * Math.exp(-peeled * 67) : 0;
+    // A dull compression followed by a short, irregular tear as the tread lifts.
+    const fade = clamp((duration - t) / 0.012);
+    return (2.75 * low * press + (wet - low * 0.48) * 1.43 * tear) * fade;
   });
 }
 
@@ -145,6 +158,7 @@ export class ForestAudio {
     this.eventTime = {};
     this.sourcesActive = 0;
     this.spinNoise = rng(60773);
+    this.mudSteps = [0.026, 0.059, 0.089, 0.044].map(spacing => ({ remaining: spacing, spacing }));
   }
 
   async enable() {
@@ -193,15 +207,14 @@ export class ForestAudio {
     this.commutation = this.tone('triangle', 806, this.vehicle, 2800);
     this.gear = this.tone('triangle', 456, this.vehicle, 1270);
     this.servo = this.tone('triangle', 725, this.vehicle, 2150);
-    this.buffers = Object.fromEntries(['gravel', 'suspension', 'wet', 'mud', 'wood'].map((kind, i) =>
-      [kind, [0, 1, 2].map(j => transientBuffer(ctx, kind, 1806 + i * 13 + j * 37))]));
+    const transientSeeds = { gravel: 1806, suspension: 1819, wet: 1832, wood: 1858 };
+    this.buffers = Object.fromEntries(Object.entries(transientSeeds).map(([kind, seed]) =>
+      [kind, [0, 1, 2].map(j => transientBuffer(ctx, kind, seed + j * 37))]));
+    this.buffers.mud = [0, 1, 2, 3, 4].map(i => mudBuffer(ctx, i));
     this.birds = [0, 1, 2].map(i => birdBuffer(ctx, i));
     const rollingNoise = noiseLoop(ctx, 2.4, 121, 'road');
     this.tread = this.loop(rollingNoise, this.vehicle, 'bandpass', 610, 0.0);
-    this.brush = this.loop(rollingNoise, this.vehicle, 'bandpass', 2640, 0.0);
-    this.churn = this.loop(noiseLoop(ctx, 3.7, 5521, 'creek'), this.vehicle, 'bandpass', 560, 0.0);
-    this.paddle = 0;
-    this.nextDrop = 0;
+    this.churn = this.loop(brookBuffer(ctx, 3.7, 5521), this.vehicle, 'lowpass', 920, 0.0);
     this.plank = 0.1;
     this.last = null;
 
@@ -217,7 +230,7 @@ export class ForestAudio {
       const closest = this.stations.reduce((a, b) => Math.abs(a[0] - x) < Math.abs(b[0] - x) ? a : b);
       const pan = this.panner(0.55, 1.5);
       xyz(pan.positionX, pan.positionY, pan.positionZ, { x, y: closest[3] + .11, z: (closest[1] + closest[2]) / 2 }, 0, .01);
-      return this.loop(brookBuffer(ctx, 6.7 + i * 1.83, 7930 + i * 417), pan, 'lowpass', 1500, 0.24);
+      return this.loop(brookBuffer(ctx, 6.7 + i * 1.83, 7930 + i * 417), pan, 'lowpass', 1100, 0.24);
     });
     this.nextBird = 0.85;
   }
@@ -292,6 +305,27 @@ export class ForestAudio {
     player.start(t);
   }
 
+  mudContact(wheel, step, dt, t) {
+    const load = wheel.normalLoad ?? 0;
+    if (!wheel.contact || wheel.surface !== 'mud' || load < 0.45) {
+      step.remaining = step.spacing;
+      return;
+    }
+    const rim = Math.abs(wheel.spin);
+    const patch = wheel.patchSpeed ?? 0;
+    const tearing = clamp((Math.hypot(wheel.spin - patch, wheel.sideways ?? 0) - 0.07) / 1.25);
+    const travelSpeed = Math.max(rim, Math.abs(patch) * 0.75);
+    if (travelSpeed < 0.055) return;
+    step.remaining -= travelSpeed * dt;
+    if (step.remaining > 0) return;
+    const spacing = lerp(0.16, 0.11, tearing) * lerp(0.8, 1.2, this.spinNoise());
+    step.remaining = Math.max(0.04, spacing + step.remaining);
+    const pressure = clamp(load / 7, 0, 1.2) ** 0.55;
+    const pace = clamp(travelSpeed / 1.45);
+    this.oneShot('mud', pressure * (0.033 + 0.10 * pace + 0.095 * tearing),
+      0.87 + 0.20 * this.spinNoise() + 0.10 * tearing, t);
+  }
+
   level(volume, muted) {
     this.volume = clamp(volume);
     this.muted = muted;
@@ -315,17 +349,19 @@ export class ForestAudio {
     this.last = t;
     const speed = clamp(sample.speed / 1.36);
     const spin = clamp(sample.wheelSpeed / 1.47, 0, 1.7);
+    const grounded = sample.wheels.filter(wheel => wheel.contact).length / 4;
     const load = sample.load;
     const under = sample.submerged ?? 0;
     // An electric motor is geared to the wheels, so its pitch is wheel speed and never the
     // throttle: it drops when water or a climb slows the wheels, and climbs when they spin free.
     // Load makes it louder. Water over the axles muffles it.
     const turning = clamp(spin * 5);
-    const effort = clamp(turning * 0.45 + load * 0.55) * (1 - 0.30 * under);
-    const fundamental = 92 + 430 * spin;
+    const effort = clamp(turning * 0.45 + load * 0.55) * lerp(0.58, 1, grounded) * (1 - 0.30 * under);
+    const fundamental = 92 + lerp(350, 430, grounded) * spin;
     this.toneAt(this.motor, fundamental, 0.044 * effort * (0.55 + 0.45 * load), .055, t);
     this.toneAt(this.commutation, fundamental * 2.87 + Math.sin(t * 23) * 6, 0.035 * effort * (0.45 + 0.55 * load), .050, t);
-    this.toneAt(this.gear, 120 + spin * 690, 0.052 * turning * (0.35 + 0.35 * clamp(spin) + 0.30 * load) * (1 - 0.30 * under), .060, t);
+    this.toneAt(this.gear, 120 + spin * 690, 0.052 * turning * (0.35 + 0.35 * clamp(spin) + 0.30 * load) *
+      lerp(0.56, 1, grounded) * (1 - 0.30 * under), .060, t);
     this.motor.filter.frequency.setTargetAtTime(lerp(3400, 620, under), t, .09);
     this.commutation.filter.frequency.setTargetAtTime(lerp(2800, 480, under), t, .09);
     this.gear.filter.frequency.setTargetAtTime(lerp(1270, 420, under), t, .09);
@@ -333,30 +369,28 @@ export class ForestAudio {
     this.toneAt(this.servo, 510 + 435 * servo + Math.sin(t * 42.7) * 12, servo * 0.009, .040, t);
 
     // Each tire is heard on what it touches. A tire in the air makes no ground sound.
-    const tires = { soil: 0, gravel: 0, mud: 0, wood: 0, water: 0 };
-    let stir = 0, grit = 0;
+    const tires = { soil: 0, gravel: 0, wood: 0, water: 0 };
+    let stir = 0;
     // Ordinary cornering scrubs a little. Only a real slide should be heard as one.
     const skid = slip => clamp((slip - 0.45) / 0.55) ** 2;
-    for (const wheel of sample.wheels) {
+    for (const [index, wheel] of sample.wheels.entries()) {
+      this.mudContact(wheel, this.mudSteps[index], dt, t);
       if (!wheel.contact || !(wheel.surface in tires)) continue;
       const pace = clamp(wheel.speed / 1.48) * (0.55 + 0.22 * skid(wheel.slip));
       tires[wheel.surface] += pace / 4;
-      if (wheel.surface === 'water') stir += clamp(wheel.speed / 1.2, 0, 1.3) * (0.35 + 0.65 * (wheel.depth ?? 0.5)) * (0.75 + 0.5 * wheel.slip) / 4;
-      if (wheel.surface === 'soil' || wheel.surface === 'gravel') grit += pace * (wheel.surface === 'gravel' ? 1 : 0.6) / 4;
+      if (wheel.surface === 'water') {
+        stir += clamp((wheel.speed - 0.05) / 1.15) * (0.20 + 0.80 * (wheel.depth ?? 0)) / 4;
+      }
     }
-    const tread = tires.soil * 0.25 + tires.gravel * 0.36 + tires.mud * 0.20 + tires.wood * 0.22 + tires.water * 0.05;
-    const rub = tires.soil + tires.gravel + tires.mud + tires.wood + tires.water;
-    this.tread.gain.setTargetAtTime(tread * 1.4, t, .076);
+    const tread = tires.soil * 0.25 + tires.gravel * 0.36 + tires.wood * 0.22 * WOOD_TIRE_GAIN + tires.water * 0.05;
+    const rub = tires.soil + tires.gravel + tires.wood + tires.water;
+    this.tread.gain.setTargetAtTime(tread, t, .060);
     if (rub > 0.01) {
-      const tone = (tires.soil * 560 + tires.gravel * 980 + tires.mud * 340 + tires.wood * 300 + tires.water * 320) / rub;
+      const tone = (tires.soil * 560 + tires.gravel * 980 + tires.wood * 300 + tires.water * 320) / rub;
       this.tread.frequency.setTargetAtTime(tone * (0.8 + 0.45 * speed), t, .081);
     }
-    this.brush.gain.setTargetAtTime(grit * 0.17, t, .085);
-    this.brush.frequency.setTargetAtTime(1880 + clamp(spin) * 1330, t, .08);
-    // Lugs push water in pulses that follow the wheels, also when the truck is stuck and spinning.
-    this.paddle += dt * TAU * (1.2 + sample.wheelSpeed * 7);
-    this.churn.gain.setTargetAtTime(stir ** 0.75 * 0.75 * (0.80 + 0.20 * Math.sin(this.paddle)), t, .035);
-    this.churn.frequency.setTargetAtTime(430 + 520 * clamp(stir), t, .08);
+    // A soft wash follows wheel speed and immersion while the tires push water.
+    this.churn.gain.setTargetAtTime(stir * 0.36, t, .045);
 
     const since = key => t - (this.eventTime[key] ?? -10);
     const event = (key, volume, playback) => {
@@ -370,21 +404,15 @@ export class ForestAudio {
     }
     if (tires.wood > 0.03 && since('wood') > this.plank) {
       this.plank = clamp(0.085 / Math.max(0.1, sample.speed), 0.07, 0.4) * (0.8 + this.spinNoise() * 0.5);
-      event('wood', 0.10 + tires.wood * 0.22, 0.88 + this.spinNoise() * 0.26);
+      event('wood', (0.10 + tires.wood * 0.22) * WOOD_TIRE_GAIN, 0.97 + this.spinNoise() * 0.08);
     }
     if (sample.suspension > 0.31 && since('suspension') > 0.16) {
       event('suspension', 0.13 + sample.suspension * 0.25, 0.93 + this.spinNoise() * 0.22);
     }
     const splashes = sample.splashes ?? sample.wheels.filter(w => w.splash).length;
-    // A splash for each tire that enters, then loose drops at uneven times while tires stir.
-    if (splashes && since('wet') > 0.085) {
-      event('wet', 0.20 + speed * 0.24 + splashes * 0.04, 0.80 + this.spinNoise() * 0.25);
-    } else if (stir > 0.10 && t >= this.nextDrop) {
-      event('wet', 0.05 + stir * 0.13, 0.90 + this.spinNoise() * 0.45);
-      this.nextDrop = t + (0.10 + this.spinNoise() * 0.34) / (0.45 + stir);
-    }
-    if (tires.mud > 0.05 && since('mud') > 0.18 + 0.10 * Math.abs(Math.sin(t * 5.1))) {
-      event('mud', 0.07 + tires.mud * 0.16, 0.89 + this.spinNoise() * 0.28);
+    // Group two tires entering together. Each axle makes a small splash.
+    if (splashes && since('wet') > 0.10) {
+      event('wet', 0.10 + speed * 0.10 + clamp(splashes, 1, 2) * 0.022, 0.93 + this.spinNoise() * 0.15);
     }
     const gustL = this.gust(t), gustR = this.gust(t - 1.3);
     this.windL.gain.setTargetAtTime(0.034 * gustL, t, .30);

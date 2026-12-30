@@ -1,5 +1,6 @@
 
 import * as THREE from 'three';
+import { rockClimbCenter } from './trail-layout.js';
 
 const SIZE = 348;
 const AIR = 64;
@@ -87,7 +88,6 @@ export class TrailEffects {
     this.rippleCooldown = [0, 0, 0, 0];
     this.time = 0;
     this.totals = { dust: 0, mud: 0, splash: 0, ripples: 0, wetDust: 0 };
-    this.high = true;
     scene.add(this.pool.object, this.air.object);
   }
 
@@ -100,7 +100,7 @@ export class TrailEffects {
 
   spawn(wheel, kind, intensity, spread) {
     const p = this.slots[this.next];
-    this.next = (this.next + 1) % (this.high ? SIZE : 155);
+    this.next = (this.next + 1) % SIZE;
     const { point, heading } = wheel;
     const r = Math.random;
     const scale = 0.6 + intensity * 0.67;
@@ -148,21 +148,22 @@ export class TrailEffects {
       let rate = 0;
       if (wheel.surface === 'soil' || wheel.surface === 'gravel') {
         kind = 0;
-        const gravel = wheel.surface === 'gravel' ? 0.48 : 1;
-        rate = gravel * motion * energy * (this.high ? 25 : 13);
+        const { x, z } = wheel.point;
+        const looseScree = this.terrain.challenge && z > -3.42 && z < -1.64 && Math.abs(x - rockClimbCenter(z)) < 0.54;
+        const density = wheel.surface === 'gravel' ? 0.48 : 1;
+        rate = density * motion * energy * (looseScree ? 25 + 25 * wheel.slip : 25);
       } else if (wheel.surface === 'mud') {
         kind = 1;
-        rate = motion * energy * (this.high ? 17 : 10);
+        rate = motion * energy * 17;
       } else if (wheel.surface === 'water') {
         kind = 2;
-        rate = wheel.speed > 0.10 ? energy * (this.high ? 25 : 15) : 0;
+        rate = wheel.speed > 0.10 ? energy * 25 : 0;
         if (wheel.splash) {
-          const count = this.high ? 8 : 4;
-          for (let j = 0; j < count; j++) this.spawn(wheel, kind, energy, 0.68);
+          for (let j = 0; j < 8; j++) this.spawn(wheel, kind, energy, 0.68);
         }
         if (this.rippleCooldown[i] <= 0 && (wheel.splash || wheel.speed > 0.14)) {
           this.ripple(wheel, energy);
-          this.rippleCooldown[i] = (this.high ? 0.14 : 0.22) + (1 - ratio) * 0.11;
+          this.rippleCooldown[i] = 0.14 + (1 - ratio) * 0.11;
         }
       }
       if (kind === -1 || rate === 0) {
@@ -227,7 +228,7 @@ export class TrailEffects {
     }
     this.flush(this.pool, count, viewHeight * 0.98);
 
-    const airCount = this.high ? AIR : 18;
+    const airCount = AIR;
     for (let i = 0; i < airCount; i++) {
       const seed = this.motes[i];
       const well = this.lightWells[i % this.lightWells.length];

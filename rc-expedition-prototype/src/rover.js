@@ -421,11 +421,12 @@ export class Rover {
 }
 
 export class RoverModel {
-  constructor(asset, info, rover) {
+  constructor(asset, info, rover, wheelFinishes) {
     this.rover = rover;
     this.root = asset.getObjectByName('Chassis');
     if (!this.root) throw new Error('GLB is missing Chassis');
     this.wheels = WHEELS.map(label => asset.getObjectByName('Wheel_' + label));
+    this.tireFinishes = this.wheels.map(wheel => wheelFinishes.get(wheel).value);
     this.axles = ['F', 'R'].map(label => asset.getObjectByName('Axle_' + label));
     this.shocks = WHEELS.map(label => {
       const obj = asset.getObjectByName('Shock_' + label);
@@ -445,6 +446,30 @@ export class RoverModel {
       if (obj.isMesh) {
         obj.castShadow = true;
         obj.receiveShadow = true;
+      }
+    });
+  }
+
+  resetTireFinish() {
+    this.rover.current.wheels.forEach((wheel, i) => {
+      const wet = wheel.material === 'water';
+      this.tireFinishes[i].set(wet ? 0 : 1, wet ? 1 : 0);
+    });
+  }
+
+  updateTireFinish(dt) {
+    this.rover.current.wheels.forEach((wheel, i) => {
+      const finish = this.tireFinishes[i];
+      if (wheel.material === 'water') {
+        const rinsing = mix(4.5, 8, clamp(wheel.depth / 0.030, 0, 1));
+        finish.x = Math.max(0, finish.x - rinsing * dt);
+        finish.y = Math.min(1, finish.y + 7 * dt);
+        return;
+      }
+      finish.y = Math.max(0, finish.y - 0.36 * dt);
+      if (wheel.contact && (wheel.material === 'soil' || wheel.material === 'gravel')) {
+        const travel = Math.abs(wheel.roadSpeed) * dt;
+        finish.x = Math.min(1, finish.x + travel * 0.72 * (1 - 0.70 * finish.y));
       }
     });
   }

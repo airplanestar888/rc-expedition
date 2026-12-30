@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { makeFlags } from './forest-loop.js';
+import { timberMaterial } from './trail-layout.js';
 
-// The three maps are played in this order, from the easiest to the hardest.
+// The three maps are played in this order.
 export const STAGES = [
-  { id: 'track', name: 'Track', href: './', note: 'Forest road with a bridge and mud.' },
-  { id: 'flags', name: 'Flags', href: './?flags', note: 'One lap over the bridge and through the stream.' },
-  { id: 'forest', name: 'Forest', href: './?technical', note: 'The whole forest: rocks, a ridge, a steep valley and a stream. Take it slowly.' },
+  { id: 'track', name: 'Controls', href: './', note: 'Practice driving, steering, braking, and reversing.' },
+  { id: 'flags', name: 'Terrain', href: './?flags', note: 'Try the wooden bridge, dirt bends, and shallow water.' },
+  { id: 'forest', name: 'Challenge', href: './?technical', note: 'Follow the brush trail up to a rocky overlook, then descend to the clearing.' },
 ];
 
 export function stageFrom(parameters) {
@@ -25,46 +26,111 @@ export const COURSES = {
       gate('Start', -1.96, 2.72, 0, -1, 0.95), gate('1', -1.96, 0, 0, -1, 0.95), gate('2', -0.03, -4.48, 1, 0, 0.95),
       gate('3', 1.90, -1.05, 0, 1, 0.95), gate('Finish', -1.96, 2.15, 0, -1, 0.95),
     ],
+    guides: ['','Cross the wooden bridge.','Follow the flags on the dirt bend.','Drive through the shallow ford.','Follow the flags back to the finish.'],
     loop: true,
     from: { start: 1, bridge: 1, bend: 2, eastFord: 3 },
   },
-  // A tour of the whole forest: around the hiking trail, over the bridge, up the
-  // rocks to the north ridge, east and down the valley, through the stream, over
-  // the south-east hill and home along the south bank.
   forest: {
-    start: { x: -2.54, z: 2.64, yaw: 0.2 },
+    start: { x: -5.18, z: 2.66, yaw: Math.PI / 2 },
     gates: [
-      gate('Start', -2.54, 2.64, 0.2, 0.98, 0.6), gate('1', -1.60, 3.50, 1, -0.1, 0.6),
-      gate('2', -1.96, 0.9, 0, -1, 0.6), gate('3', -1.43, -1.34, 0.5, -0.86, 0.82),
-      gate('4', -1.33, -2.72, 0, -1, 0.6), gate('5', -0.50, -5.54, 0.87, -0.5, 0.6),
-      gate('6', 1.95, -3.80, 0, 1, 0.6), gate('7', 1.90, 0.45, 0, 1, 0.6),
-      gate('8', 2.12, 2.70, 0, 1, 0.6), gate('9', 0.95, 4.30, -0.9, -0.4, 0.6),
-      gate('Finish', -1.95, 2.55, -1, 0.1, 0.6),
+      gate('Start', -5.18, 2.66, 1, 0, 0.65),
+      gate('Bramble trail', -3.05, 2.66, 1, 0, 0.61),
+      gate('Bridge', -1.96, -0.78, 0, -1, 0.49),
+      gate('Rock face', -1.28, -1.60, 0.32, -0.95, 0.59),
+      gate('Overlook', -1.27, -3.29, 0.08, -0.99, 0.66),
+      gate('Ridge turn', -0.50, -5.54, 0.87, -0.50, 0.62),
+      gate('Valley', 1.95, -3.80, 0, 1, 0.64),
+      gate('Ford exit', 1.90, 0.45, 0, 1, 0.66),
+      gate('Back in the brush', -3.85, 2.66, -1, 0, 0.61),
+      gate('Finish', -4.56, 4.74, 0.20, 0.98, 0.71),
     ],
     route: [
-      [-2.45, 3.00], [-2.15, 3.38], [-1.60, 3.50], [-1.15, 3.20], [-0.98, 2.70], [-1.10, 2.15], [-1.28, 1.70],
-      [-1.48, 1.35], [-1.84, 1.02], [-1.96, 0.60], [-1.96, -0.95], [-1.62, -1.20], [-1.35, -1.50], [-1.22, -1.90],
-      [-1.32, -2.42], [-1.30, -2.85], [-1.25, -3.40], [-1.38, -3.95], [-1.45, -4.45], [-1.25, -4.95], [-0.88, -5.32],
-      [-0.35, -5.62], [0.35, -5.76], [1.00, -5.76], [1.50, -5.62], [1.88, -5.28], [1.98, -4.75], [1.97, -4.30], [1.95, -3.80], [1.94, -3.00], [1.90, -2.00],
-      [1.90, -0.60], [1.90, 0.45], [1.95, 1.30], [2.05, 2.20], [2.15, 2.95], [2.20, 3.50], [2.14, 3.95],
-      [1.88, 4.32], [1.42, 4.45], [0.95, 4.30], [0.55, 3.92], [0.28, 3.40], [0.00, 2.98], [-0.42, 2.74], [-0.95, 2.62], [-1.45, 2.58], [-1.95, 2.55], [-2.60, 2.62],
+      [-4.65, 2.66], [-4.05, 2.66], [-3.45, 2.66], [-3.05, 2.66], [-2.70, 2.58],
+      [-2.39, 2.39], [-2.14, 2.13], [-2.00, 1.84], [-1.96, 1.55], [-1.96, 1.30],
+      [-1.96, 0.85], [-1.96, 0.20], [-1.96, -0.50], [-1.96, -0.95],
+      [-1.63, -1.19], [-1.35, -1.48], [-1.21, -1.80], [-1.32, -2.16],
+      [-1.33, -2.53], [-1.30, -2.91], [-1.27, -3.29], [-1.34, -3.70],
+      [-1.38, -3.95], [-1.45, -4.45], [-1.25, -4.95], [-0.88, -5.32],
+      [-0.35, -5.62], [0.35, -5.76], [1.00, -5.76], [1.50, -5.62],
+      [1.88, -5.28], [1.98, -4.75], [1.97, -4.30], [1.95, -3.80],
+      [1.94, -3.00], [1.90, -2.00], [1.90, -0.60], [1.90, 0.45],
+      [1.95, 1.30], [1.98, 1.82], [1.87, 2.16], [1.63, 2.44], [1.24, 2.62],
+      [0.82, 2.66], [0.25, 2.66], [-0.35, 2.66], [-0.95, 2.66], [-1.55, 2.66], [-2.15, 2.66],
+      [-2.75, 2.66], [-3.35, 2.66], [-3.85, 2.66], [-4.31, 2.71], [-4.63, 2.90],
+      [-4.81, 3.20], [-4.82, 3.59], [-4.69, 4.12], [-4.56, 4.74], [-4.49, 5.08],
     ],
-    // Single flags on the outside of the turns, by the gate they lead to.
+    guides: [
+      '', 'Drive through the brush.', 'Round the bend and cross the bridge.',
+      'Follow the flags to the rocks.', 'Climb the rock face to the overlook.',
+      'Follow the edge of the ridge.', 'Round the bend and line up for the descent.',
+      'Follow the gully down to the brush.', 'Head back through the brush.',
+      'Follow the trail out into the grassy clearing.',
+    ],
     pins: {
-      1: [[-2.72, 3.52]], 2: [[-0.50, 2.95], [-1.86, 2.02]], 3: [[-1.95, -1.62]], 4: [[-1.92, -2.10], [-0.72, -2.02]],
-      5: [[-0.85, -3.75], [-1.95, -4.35], [-1.40, -5.62]], 6: [[0.70, -5.30], [1.70, -6.10], [2.50, -5.05], [1.42, -4.70]],
-      7: [[1.40, -2.30], [2.45, -0.40]], 8: [[1.45, 1.55], [2.55, 2.30]], 9: [[2.70, 3.55], [2.45, 4.60], [1.45, 4.92]],
-      10: [[0.08, 3.72], [0.62, 3.30], [-0.10, 2.45], [-1.15, 2.05]],
+      2: [[-2.31, 1.66], [-1.61, 1.66]],
+      3: [[-2.12, -1.26]],
+      4: [[-1.82, -2.13], [-0.85, -2.66]],
+      5: [[-1.95, -4.35], [-1.40, -5.62]],
+      6: [[0.70, -5.30], [1.70, -6.10], [2.50, -5.05]],
+      7: [[1.40, -2.30], [2.45, -0.40]],
+      8: [[1.67, 1.66], [0.70, 2.27], [-0.54, 3.13]],
+      9: [[-4.22, 3.15], [-5.24, 3.40]],
     },
-    from: { start: 1, rootLine: 1, roots: 1, bridge: 2, ford: 1, climb: 3, eastFord: 6, downhill: 1 },
-    // Where R puts the truck back after each gate, so one slip does not cost the run.
+    turnSigns: {
+      2: { x: -2.03, z: 2.72, facing: -1.64, direction: -1 },
+      6: { x: 1.26, z: -4.63, facing: -1.65, direction: 1 },
+      8: { x: 2.21, z: 1.76, facing: Math.PI, direction: 1 },
+    },
+    from: { start: 1 },
     respawn: {
-      2: { x: -1.60, z: 3.50, yaw: 1.75 }, 3: { x: -1.96, z: 1.13, yaw: Math.PI }, 4: { x: -1.10, z: -1.21, yaw: -2.89 },
-      5: { x: -1.25, z: -3.20, yaw: 3.1 }, 6: { x: -0.55, z: -5.52, yaw: 1.9 }, 7: { x: 1.94, z: -3.50, yaw: 0 },
-      8: { x: 1.90, z: 0.55, yaw: 0 }, 9: { x: 2.13, z: 2.80, yaw: 0 }, 10: { x: 0.95, z: 4.30, yaw: -2.1 },
+      2: { x: -2.70, z: 2.58, yaw: 2.09 },
+      3: { x: -1.96, z: -0.86, yaw: Math.PI },
+      4: { x: -1.25, z: -1.64, yaw: -2.99 },
+      5: { x: -1.25, z: -3.20, yaw: 3.1 },
+      6: { x: -0.55, z: -5.52, yaw: 1.9 },
+      7: { x: 1.94, z: -3.50, yaw: 0 },
+      8: { x: 1.90, z: 0.55, yaw: 0 },
+      9: { x: -4.63, z: 2.90, yaw: -0.58 },
     },
   },
 };
+
+const DRILLS = [
+  { guide: 'Hold W or ↑ to drive forward.', target: 0.32,
+    measure: (command, speed) => command.throttle > 0 && speed > 0.05 ? speed : 0 },
+  { guide: 'While moving forward, steer with A/D or ←/→.', target: 0.22,
+    measure: (command, speed) => command.throttle > 0 && Math.abs(command.turn) > 0.30 && speed > 0.08 ? speed : 0 },
+  { guide: 'Hold Space or Brake until the truck stops.', target: 0.10,
+    measure: (command, speed) => command.brake && Math.abs(speed) < 0.05 ? 1 : 0 },
+  { guide: 'Hold S or ↓ to back up.', target: 0.24,
+    measure: (command, speed) => command.throttle < 0 && speed < -0.05 ? -speed : 0 },
+];
+
+// The driving drills count actual movement, so a tap while blocked cannot advance them.
+export class ControlPractice {
+  constructor() { this.reset(); }
+
+  reset() {
+    this.next = 0;
+    this.amount = 0;
+  }
+
+  get finished() { return this.next >= DRILLS.length; }
+
+  step(command, speed, dt) {
+    if (this.finished) return;
+    const drill = DRILLS[this.next];
+    this.amount += drill.measure(command, speed) * dt;
+    if (this.amount >= drill.target) {
+      this.next++;
+      this.amount = 0;
+    }
+  }
+
+  label() { return this.finished ? 'Controls complete' : 'Control practice ' + (this.next + 1) + '/' + DRILLS.length; }
+
+  guide() { return DRILLS[this.next]?.guide ?? ''; }
+}
 
 // Gates count only in order and in the driving direction.
 export class CourseProgress {
@@ -161,9 +227,45 @@ function finishFlags(terrain, places, finish) {
   return group;
 }
 
+function makeTurnSigns(terrain, signs, wood) {
+  wood.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    const timber = timberMaterial();
+    timber.color.copy(mesh.material.color);
+    mesh.material = timber;
+    mesh.castShadow = mesh.receiveShadow = true;
+  });
+  const paint = new THREE.MeshStandardMaterial({
+    color: '#ffde9e', emissive: '#ffde9e', emissiveIntensity: 0.30, roughness: 0.92,
+  });
+  const arrow = new THREE.Shape();
+  arrow.moveTo(-0.147, -0.026);
+  arrow.lineTo(0.024, -0.026);
+  arrow.lineTo(0.024, -0.078);
+  arrow.lineTo(0.151, 0);
+  arrow.lineTo(0.024, 0.078);
+  arrow.lineTo(0.024, 0.026);
+  arrow.lineTo(-0.147, 0.026);
+  arrow.closePath();
+  const arrowhead = new THREE.ShapeGeometry(arrow);
+
+  return Object.entries(signs).map(([checkpoint, sign]) => {
+    const marker = new THREE.Group();
+    marker.name = 'Wooden turn arrow ' + checkpoint;
+    marker.position.set(sign.x, terrain.height(sign.x, sign.z, 3) ?? 0, sign.z);
+    marker.rotation.y = sign.facing;
+    marker.scale.setScalar(0.78);
+    marker.add(wood.clone());
+    const mark = new THREE.Mesh(arrowhead, paint);
+    mark.position.set(0, 0.662, 0.020);
+    mark.scale.x = sign.direction;
+    marker.add(mark);
+    return marker;
+  });
+}
+
 // Paper flags beside each gate, checkered at the finish, without collision.
-// The Forest route crosses itself, so only the next two gates are flagged there.
-export function makeCourseFlags(terrain, { gates, pins = {}, loop = false }) {
+export function makeCourseFlags(terrain, { gates, pins = {}, turnSigns, loop = false }, markerWood) {
   const group = new THREE.Group();
   group.name = 'Stage flags';
   const legs = gates.map((target, i) => {
@@ -180,6 +282,8 @@ export function makeCourseFlags(terrain, { gates, pins = {}, loop = false }) {
     group.add(leg);
     return leg;
   });
+  // Keep the trail signs in the scene during the splash render and throughout the drive.
+  if (turnSigns) group.add(...makeTurnSigns(terrain, turnSigns, markerWood));
   return { group, update(next) {
     if (!loop) legs.forEach((leg, i) => { if (leg) leg.visible = i === next || i === next + 1 || (next >= gates.length && i === gates.length - 1); });
   } };

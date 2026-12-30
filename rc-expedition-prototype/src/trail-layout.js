@@ -39,6 +39,27 @@ const SOUTH_BANK_EXIT = [
   [-0.34, 0.107], [-0.15, 0.117], [0.06, 0.146], [0.25, 0.185],
   [0.46, 0.228], [0.66, 0.285], [0.81, 0.319],
 ];
+// Both ends of the Challenge use this trail through the undergrowth.
+export const CHALLENGE_STRAIGHTS = [
+  { x0: -5.24, x1: 1.24, z: 2.66, height: 0.70 },
+];
+export const CHALLENGE_CLEARING = { x: -4.55, z: 4.29, rx: 0.97, rz: 1.02, height: 1.03 };
+const CHALLENGE_RETURN = [
+  [1.90, 0.60, 0.465], [1.95, 1.30, 0.70], [1.98, 1.82, 0.76],
+  [1.87, 2.16, 0.76], [1.63, 2.44, 0.73], [1.24, 2.62, 0.70],
+];
+const CLEARING_ENTRY = [
+  [-4.31, 2.71, 0.70], [-4.63, 2.90, 0.73], [-4.81, 3.20, 0.80],
+  [-4.82, 3.59, 0.93], [-4.69, 4.12, 1.03], [-4.56, 4.74, 1.03],
+];
+const CHALLENGE_ROCK_LINE = [
+  [-3.19, 1.14], [-2.98, 1.07], [-2.69, 0.96], [-2.40, 0.82],
+  [-2.10, 0.68], [-1.87, 0.56], [-1.62, 0.44], [-1.38, 0.33],
+];
+
+export function rockClimbCenter(z) {
+  return lerp(-1.10, -1.33, clamp((-z - 1.21) / 1.65, 0, 1));
+}
 
 function heightAt(rows, z) {
   let i = 1;
@@ -49,10 +70,10 @@ function heightAt(rows, z) {
 
 const trails = [HIKING_LOOP, SOUTH_LINK, NORTH_LINK];
 
-function closestTrail(x, z) {
+function closestTrail(x, z, paths = trails) {
   let distance = Infinity;
   let level = 0;
-  for (const path of trails) {
+  for (const path of paths) {
     for (let i = 1; i < path.length; i++) {
       const [ax, az, ay] = path[i - 1], [bx, bz, by] = path[i];
       const dx = bx - ax, dz = bz - az;
@@ -64,6 +85,11 @@ function closestTrail(x, z) {
     }
   }
   return { distance, level };
+}
+
+export function clearingMask(x, z) {
+  const { x: cx, z: cz, rx, rz } = CHALLENGE_CLEARING;
+  return 1 - smoothstep(Math.hypot((x - cx) / rx, (z - cz) / rz), 0.55, 1.15);
 }
 
 export function hikingTrailMask(x, z) {
@@ -78,9 +104,21 @@ export function onFootbridge(x, z) {
 
 // Sculpt the imported scene before both the render mesh and collision mesh are built.
 // The Blender source and original GLB stay usable as the terrain baseline.
-export function fitHikingTerrain(asset) {
+export function fitHikingTerrain(asset, { challenge = false } = {}) {
   const point = new THREE.Vector3();
   const inverse = new THREE.Matrix4();
+  if (challenge) {
+    // The return trail exposes the downhill roots of this tree after grading.
+    const fordTree = asset.getObjectByName('Forest_Proxy_Trunk_08');
+    if (fordTree) fordTree.position.y -= 0.16;
+    const clearingTrees = [['Forest_Proxy_Trunk_03', 0.98, 0.32], ['Forest_Proxy_Trunk_05', -0.46, -0.10]];
+    for (const [name, dx, dz] of clearingTrees) {
+      const tree = asset.getObjectByName(name);
+      if (!tree) continue;
+      tree.position.x += dx;
+      tree.position.z += dz;
+    }
+  }
   asset.updateMatrixWorld(true);
   asset.traverse(mesh => {
     if (!mesh.isMesh) return;
@@ -94,7 +132,8 @@ export function fitHikingTerrain(asset) {
     const drySlab = /Rocky_Climbs_and_Slabs/.test(name);
     const southRoots = /Root_Fan_South/.test(name);
     const bankBranch = name === 'Obstacle_Fallen_Branch_Bank';
-    if (!ground && !bedStone && !trailStone && !drySlab && !southRoots && !bankBranch) return;
+    const brushObstruction = challenge && /^Obstacle_(Bank_Outcrops|Fallen_Branch_East_Approach)(?:_Geometry|$)/.test(name);
+    if (!ground && !bedStone && !trailStone && !drySlab && !southRoots && !bankBranch && !brushObstruction) return;
     const attr = mesh.geometry.getAttribute('position');
     mesh.geometry = mesh.geometry.clone();
     const positions = mesh.geometry.getAttribute('position');
@@ -115,11 +154,12 @@ export function fitHikingTerrain(asset) {
         const upperEdge = 1 - smoothstep(Math.abs(z - 1.06), 0.16, 0.35);
         point.y = lerp(point.y, Math.min(point.y, 0.297), approach * upperEdge);
       }
-      if ((ground || drySlab || trailStone) && z > -3.14 && z < -1.26) {
-        const center = lerp(-1.10, -1.33, clamp((-z - 1.21) / 1.65, 0, 1));
-        const edge = Math.max(-2.98 - z, z + 1.38);
-        const weight = (1 - smoothstep(Math.abs(x - center), 0.135, 0.38)) * (1 - smoothstep(edge, 0, 0.16));
-        const grade = heightAt(ROCK_LINE, z) + 0.006 * Math.sin(z * 22 + x * 27);
+      if ((ground || drySlab || trailStone) && z > (challenge ? -3.32 : -3.14) && z < -1.26) {
+        const center = rockClimbCenter(z);
+        const edge = Math.max((challenge ? -3.16 : -2.98) - z, z + 1.38);
+        const weight = (1 - smoothstep(Math.abs(x - center), challenge ? 0.24 : 0.135, challenge ? 0.53 : 0.38)) *
+          (1 - smoothstep(edge, 0, 0.16));
+        const grade = heightAt(challenge ? CHALLENGE_ROCK_LINE : ROCK_LINE, z) + 0.006 * Math.sin(z * 22 + x * 27);
         point.y = lerp(point.y, ground ? grade : Math.min(point.y, grade + 0.025), weight);
       }
       if (ground || bedStone) {
@@ -138,6 +178,32 @@ export function fitHikingTerrain(asset) {
         const weight = (1 - smoothstep(Math.abs(x), 0.27, 0.56)) * (1 - smoothstep(edge, 0, 0.16));
         const grade = heightAt(SOUTH_BANK_EXIT, z) + 0.006 * Math.sin(z * 25 + x * 16);
         point.y = lerp(point.y, ground ? grade : Math.min(point.y, grade + 0.006), weight);
+      }
+      if (challenge && (ground || trailStone || drySlab || brushObstruction)) {
+        if (x > -6 && x < 2.62 && z > 0.54) {
+          const { distance, level } = closestTrail(x, z, [CHALLENGE_RETURN, CLEARING_ENTRY]);
+          const pathWeight = 1 - smoothstep(distance, 0.24, 0.64);
+          const fadeAtFord = smoothstep(z, 0.54, 1.04);
+          point.y = lerp(point.y, ground ? level : Math.min(point.y, level - 0.014), pathWeight * fadeAtFord);
+          const clearing = clearingMask(x, z);
+          const grass = CHALLENGE_CLEARING.height + 0.007 * Math.sin(z * 8 + x * 6);
+          point.y = lerp(point.y, ground ? grass : Math.min(point.y, grass - 0.014), clearing);
+        }
+        for (const straight of CHALLENGE_STRAIGHTS) {
+          const outside = Math.max(straight.x0 - x, x - straight.x1, 0);
+          const halfWidth = brushObstruction ? 0.76 : 0.28;
+          const weight = (1 - smoothstep(outside, 0.02, 0.58)) *
+            (1 - smoothstep(Math.abs(z - straight.z), halfWidth, halfWidth + 0.35));
+          if (!weight) continue;
+          const grade = straight.height + 0.002 * Math.sin(x * 12 + z * 17);
+          point.y = lerp(point.y, ground ? grade : Math.min(point.y, grade - 0.018), weight);
+        }
+      }
+      if (challenge && (ground || trailStone || southRoots || drySlab) && z > 1.01 && z < 2.40) {
+        const width = 1 - smoothstep(Math.abs(x - BRIDGE_X), 0.27, 0.60);
+        const weight = width * smoothstep(z, 1.01, 1.14) * (1 - smoothstep(z, 2.08, 2.40));
+        const grade = lerp(0.295, 0.57, clamp((z - 1.06) / 1.02, 0, 1));
+        point.y = lerp(point.y, ground ? grade : Math.min(point.y, grade - 0.012), weight);
       }
       if (point.y !== original) {
         point.applyMatrix4(inverse);
