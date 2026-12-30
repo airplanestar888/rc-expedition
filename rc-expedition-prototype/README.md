@@ -1,40 +1,41 @@
 
 # RC Expedition prototype
 
-Run from this directory and open [127.0.0.1:4173](http://127.0.0.1:4173/).
+From this directory, run the commands below with Node `^20.19.0` or `>=22.12.0`. Then open [127.0.0.1:4173](http://127.0.0.1:4173/).
 
     npm ci
-    npm run dev -- --port 4173
+    npx vite --host 127.0.0.1 --port 4173 --strictPort
 
 ## Maps
 
 The game opens on Controls. Each stage has a completion card that leads to the next lesson. Any stage can also be opened from the switcher at the top.
 
 1. [Controls](http://127.0.0.1:4173/) uses the forest road to practise driving forward, steering, braking, and reversing.
-2. [Terrain](http://127.0.0.1:4173/?flags) is an untimed loop over a wooden bridge, dirt bends, and a shallow ford.
-3. [Challenge](http://127.0.0.1:4173/?technical) is a timed 30-metre run. A level trail through the undergrowth leads to a footbridge and a rocky climb to the ridge. The descent crosses the ford and loops back through the same undergrowth to finish in a grassy clearing. Individual locations are available for practice under **Settings → Location**.
+2. [Terrain](http://127.0.0.1:4173/?flags) is an untimed loop over a wooden bridge, dirt bends, and a shallow ford. Follow the paper flags through the loop.
+3. [Challenge](http://127.0.0.1:4173/?technical) is a timed 30-metre run with eight checkpoints. A level trail through the undergrowth leads to a footbridge and a rocky climb to the ridge. The descent crosses the ford and loops back through the same undergrowth to finish in a grassy clearing. The wooden direction signs are preloaded during the **ENVI Games** splash and stay in place throughout the run.
 
-The Challenge clock starts with the first throttle input, and gates count in order. **R** returns to the last checkpoint with the clock running, and **Shift + R** starts over. **node tests/stages.mjs** covers the control drills and verifies the Terrain and Challenge routes with keyboard input.
+The Challenge clock starts with the first throttle input, and checkpoints count in order. Use **Settings → Location** to practise individual spots. `node tests/stages.mjs` covers the control drills and verifies the Terrain and Challenge routes with keyboard input.
+
+![Stage 3 gameplay on the wooden footbridge, with checkpoint and suspension indicators](review/rc-expedition-gameplay.jpg)
 
 **node tests/road.mjs** drives the whole road on three lines. To export the map again, run Blender in background mode on the track file with tools/export_assets.py, mode **track**.
 
-## Sore di Hutan
+## Controls and camera
 
-[Flags](http://127.0.0.1:4173/?flags) is an easy woodland loop. Follow the paper flags over the bridge, turn right on the far bank, and come back through shallow water. There is no forced steering. The original technical terrain is available from the map switcher or at [the technical trail](http://127.0.0.1:4173/?technical).
+- **WASD** or **arrow keys** drive and steer. Hold **Space** to brake or **Shift** to crawl.
+- **C** switches between close and high chase views. **H** toggles the HUD.
+- **R** resets the selected location. After you pass a checkpoint in a full Challenge run, **R** returns to the last checkpoint and keeps the clock running. **Shift + R** starts the stage over.
+- **L** toggles the drive log.
 
-Use **WASD** or the **arrow keys** to drive, **Space** to brake, **Shift** for slow speed, **C** for a higher camera, **H** to hide or restore the interface, and **R** to reset the selected location. **Shift + R** returns to the start. The menu offers locations and sound volume. Touch controls appear on coarse pointers and small screens.
+Touch controls appear on coarse pointers and small screens. In Challenge, the suspension display shows tire contact, compression in millimetres, and sustained slip. Blue indicates a tire in the stream.
 
-Every stage uses the same 4WD vehicle and Cinematic graphics with depth-dependent focus and highlight glow. The Flags loop adds grounded slope assistance, steering damping and a short coast. Forest retains the original obstacles, crawling speed, wheel telemetry and uphill physics for practice.
+Every stage uses the same 4WD vehicle and Cinematic graphics with depth-dependent focus and highlight glow. Controls and Terrain add grounded slope assistance, steering damping, and a short coast. Challenge uses the technical driving tune.
 
-Run **node tests/forest-loop.mjs** to test short key taps, neutral and brake distances, hill restarts, the opening straight and a full circuit with discrete steering. **npm test** includes both the original terrain tests and the loop checks. The original recording scripts still target the technical terrain.
-
-## Original technical route
-
-Drive with **WASD** or the **arrow keys**, hold **Shift** to crawl, and brake with **Space**. **R** resets the selected test location. **Shift + R** or **Kembali ke awal** returns to the hiking trail. You can follow the dry trail and footbridge or explore the stream, roots and rocky lines. The suspension display shows contact, compression in millimetres, and sustained slip. Blue means a tire is in the stream.
+Run `node tests/forest-loop.mjs` to test short key taps, neutral and brake distances, hill restarts, the opening straight, and a full Terrain loop with discrete steering.
 
 ## Assets and simulation
 
-The two Meshopt-compressed assets in [public/assets](public/assets) use meters and Y-up coordinates. The crawler faces +Z and wheel meshes spin around their local X pivots. Each axle and shock also retains its original rendered geometry, with the assembly driven by the four suspension measurements. Blender export takes place in memory via [tools/export_assets.py](tools/export_assets.py).
+The [GLB assets](public/assets) use metres and Y-up coordinates. The crawler and both forest maps are Meshopt-compressed. The Stage 3 sign asset reuses timber geometry from the Stage 1 bridge. The crawler faces +Z, and its wheel meshes spin around their local X pivots. The rendered axles and shocks move with the four suspension measurements. Re-export the crawler and maps with [tools/export_assets.py](tools/export_assets.py).
 
 Rapier runs at 180 Hz. Each tire samples the surface across its footprint, and the best support ray is fed into the vehicle controller. Inset solid tire guards and a CCD-enabled chassis handle obstruction contacts. The low-speed controller budgets torque for grade and shares it among supported tires. Rock, dirt, gravel and wood get contact-specific grip. Submerged tread reduces grip and adds depth-dependent drag. Water itself is a set of sensor volumes above the collidable bed.
 
@@ -43,10 +44,15 @@ The hiking trail and ford relief are fitted to the imported world mesh before bu
 ## Review
 
     npm test
+    npm run build
+
+For browser tests and recordings, start the local server and install Chromium for Playwright.
+
+    npx playwright install chromium
     npm run test:browser
     npm run record
 
-The browser commands use the running local server. They require Playwright Chromium. The recording command also uses FFmpeg to encode the captured browser frames.
+`npm run test:browser` checks live controls on Terrain. `npm run record` also captures a driving demo on Challenge. Recording commands use `ffmpeg` on your PATH to encode the captures.
 
 [Physics measurements](review/physics-results.json) cover dimensions, wheel pivots, braking, barrier impacts, dry ramp starts, drag brake, the hiking trail and footbridge, roots, both fords, rocky climb and downhill. The ford checks start off-centre and stop in the water before resuming the crossing.
 
@@ -60,7 +66,7 @@ The playable camera uses clearance rays around its near plane and moves to a cle
 
 [Before and after](review/RC-Expedition-Forest-Comparison.png) use the same camera position, aim point, field of view and vehicle pose. The [creek view](review/RC-Expedition-Creek.png) was captured during a live water trigger.
 
-The local visual asset pack includes CC0 material scans and a woodland HDRI. It uses packed WebP maps and a 512 px environment map, totaling about 2.2 MB. Render meshes are tiled for culling, the leaf litter and twigs are instanced, and the creek uses a small, rate-limited reflection target. [Texture and lighting sources](public/forest/sources.json) · [Poly Haven CC0 license](https://polyhaven.com/license)
+The local visual asset pack includes CC0 material scans and a 512 px woodland HDRI. Render meshes are tiled for culling, the leaf litter and twigs are instanced, and the creek uses a small, rate-limited reflection target. [Texture and lighting sources](public/forest/sources.json) · [Poly Haven CC0 license](https://polyhaven.com/license)
 
     npm run test:camera
     npm run review:forest
@@ -83,7 +89,7 @@ This runs the local browser checks and captures dry dirt, the rocky climb and a 
 
 ## Log perjalanan
 
-Tekan **L** saat bermain untuk melihat lokasi, koordinat, tombol, gas, arah, kecepatan, kemiringan, jumlah ban yang menapak, penghalang dan waktu per frame. Menu **Simpan log perjalanan** mengekspor sampel terakhir dari tab ini. Pada server pengembangan lokal, VITE_DRIVE_LOG=1 di .env.development juga mengaktifkan penulisan otomatis ke drive-logs/play.log. Sesi pengujian dengan ?test dipisahkan ke probe.log. Setiap file dirotasi setelah sekitar 5 MB dan menyimpan satu file sebelumnya. Versi build tidak mengirim data ke server.
+Tekan **L** saat bermain untuk melihat lokasi, koordinat, tombol, gas, arah, kecepatan, kemiringan, jumlah ban yang menapak, penghalang, dan waktu per frame. Pilih **Settings → Download drive log** untuk mengekspor sampel dari tab ini. Pada server pengembangan lokal, `VITE_DRIVE_LOG=1` di `.env.development` mengaktifkan penulisan otomatis ke `drive-logs/play.log`. Sesi `?test` ditulis ke `drive-logs/probe.log`. Setiap file dirotasi setelah sekitar 5 MB dan menyimpan satu file sebelumnya.
 
 [Peta jejak lokal](http://127.0.0.1:4173/review/jejak.html) membandingkan percobaan yang direkam sebelum dan sesudah perbaikan. Pilih **Buka log permainan** untuk melihat file ekspor atau sesi terakhir dari play.log. **npm run test:trace** merekam ulang skenario sesudah perbaikan tanpa menyentuh rekaman awal.
 
