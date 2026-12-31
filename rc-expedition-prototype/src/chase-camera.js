@@ -66,8 +66,11 @@ export class ChaseCamera {
     this.pivot.copy(root.position);
     this.pivot.y += 0.185;
     const technical = !relaxed && (driving.wet || driving.rough || driving.crawl);
-    const distance = this.wide ? 1.53 : relaxed ? 0.91 + this.pace * 0.24 : technical ? 1.02 : 0.91;
-    const height = this.wide ? 1.34 : relaxed ? 0.375 + this.pace * 0.25 : technical ? 0.59 : 0.42;
+    // Frame both towers as the mud opens onto the fork. Keep steering aligned.
+    const fork = relaxed || this.wide ? 0 : THREE.MathUtils.smoothstep(this.heading.x, .45, .85) *
+      (1 - THREE.MathUtils.smoothstep(Math.hypot(root.position.x + 1, root.position.z), .5, 3));
+    const distance = this.wide ? 1.53 : relaxed ? 0.91 + this.pace * 0.24 : (technical ? 1.15 : 1.12) + .39 * fork;
+    const height = this.wide ? 1.34 : relaxed ? 0.375 + this.pace * 0.25 : technical ? 0.70 : 0.58;
     let score = -Infinity;
     let nextBias = this.bias;
     for (const [shoulder, lift] of OFFSETS) {
@@ -92,8 +95,9 @@ export class ChaseCamera {
       if (!shoulder && !lift && length - limit < 0.018) break;
     }
     this.bias = nextBias;
-    this.goalLook.copy(root.position).addScaledVector(this.heading, this.wide ? 0.39 : relaxed ? 0.32 + this.pace * 0.30 : technical ? 0.39 : 0.54);
+    this.goalLook.copy(root.position).addScaledVector(this.heading, this.wide ? 0.39 : relaxed ? 0.32 + this.pace * 0.30 : technical ? 0.61 : 0.80);
     this.goalLook.y += relaxed ? 0.131 : technical ? 0.072 : 0.128;
+    this.goalLook.y += .19 * fork;
     const snapLook = force || this.look.distanceToSquared(this.goalLook) > 2.0;
     this.look.lerp(this.goalLook, snapLook ? 1 : 1 - Math.exp(-11 * dt));
     const snap = force || this.camera.position.distanceToSquared(this.goal) > 1.6;

@@ -10,12 +10,14 @@ import { FOREST_SUN } from './forest-atmosphere.js';
 import { DrivingSignals } from './driving-signals.js';
 import { TrailEffects } from './trail-effects.js';
 import { ForestAudio, renderRecordingAudio } from './forest-audio.js';
-import { fitHikingTerrain, mountFootbridge } from './trail-layout.js';
+import { timberMaterial, mountFootbridge } from './trail-layout.js';
 import { DriveInput, drivingKeys } from './drive-input.js';
 import { fitForestLoop, loopSites, loopMask, makeTrailFlags } from './forest-loop.js';
 import { createLens } from './cinema.js';
 import { mountForestEdge } from './forest-edge.js';
 import { buildRoadBridge, createRoad, fitRoad } from './road-track.js';
+import { ridgeFinish } from './ridge-finishes.js';
+import { wornRubber } from './worn-rubber.js';
 import { ControlPractice, COURSES, CourseProgress, makeCourseFlags, routeDistance, STAGES, stageFrom } from './stages.js';
 import { finishTruck } from './truck-finish.js';
 import { DriveLog } from './drive-log.js';
@@ -43,7 +45,7 @@ const onRoad = stage === 'track';
 const courseHUD = document.querySelector('#course');
 const courseText = document.querySelector('#course-status');
 const courseGuide = document.querySelector('#course-guide');
-const input = new DriveInput();
+const input = new DriveInput(!relaxed);
 const controls = () => input.sample();
 const menu = document.querySelector('#menu');
 const cameraButton = document.querySelector('#camera');
@@ -157,12 +159,11 @@ async function waitForStageFrame(gl) {
 async function start() {
   const path = import.meta.env.BASE_URL + 'assets/';
   const loader = createLoader();
-  const [truck, terrainAsset, vehicleInfo, terrainInfo, markerAsset] = await Promise.all([
+  const [truck, terrainAsset, vehicleInfo, terrainInfo] = await Promise.all([
     loader.loadAsync(path + 'rc-crawler-v01.glb'),
-    loader.loadAsync(path + (onRoad ? 'rc-forest-track-v01.glb' : 'rc-forest-terrain-v01.glb')),
+    loader.loadAsync(path + (onRoad ? 'rc-forest-track-v01.glb' : relaxed ? 'rc-forest-terrain-v01.glb' : 'rc-open-s.glb')),
     json(path + 'vehicle.json'),
-    json(path + (onRoad ? 'track.json' : 'terrain.json')),
-    stage === 'forest' ? loader.loadAsync(path + 'rc-trail-marker-wood.glb') : null,
+    json(path + (onRoad ? 'track.json' : relaxed ? 'terrain.json' : 'open-s.json')),
     RAPIER.init(),
     import('./style.css'),
   ]);
@@ -210,9 +211,30 @@ async function start() {
     fitForestLoop(terrainAsset.scene);
     terrainInfo.trailMask = loopMask;
   } else {
-    fitHikingTerrain(terrainAsset.scene, { challenge: true });
-    terrainInfo.challenge = true;
-    terrainInfo.routeDistance = routeDistance(COURSES.forest);
+    terrainAsset.scene.scale.setScalar(.25);
+    // Blender linked duplicates share one tire mesh. Keep only the low-poly
+    // stack hulls in the asset passed to the physics and terrain builders.
+    const tires = terrainAsset.scene.children.filter(node => node.name.startsWith('Used_Tire_'));
+    if (tires.length) {
+      terrainAsset.scene.updateMatrixWorld(true);
+      const barrier = new THREE.InstancedMesh(tires[0].geometry, wornRubber(), tires.length);
+      barrier.name = 'Used tire barriers';
+      barrier.castShadow = barrier.receiveShadow = true;
+      tires.forEach((tire, i) => {
+        barrier.setMatrixAt(i, tire.matrixWorld);
+        barrier.setColorAt(i, new THREE.Color().setScalar(.78 + .46 * ((i * 37) % 17) / 16));
+        tire.removeFromParent();
+      });
+      scene.add(barrier);
+    }
+    const main = routeDistance(COURSES.forest);
+    const [[x,z], ...route] = COURSES.forest.shortcut;
+    const crossing = routeDistance({ start: {x,z}, route });
+    terrainInfo.routeDistance = (x,z) => Math.min(main(x,z), crossing(x,z));
+    terrainInfo.trailMask = (x, z) => 1 - THREE.MathUtils.smoothstep(
+      terrainInfo.routeDistance(x,z) + .046*Math.sin(6*x+4*z) + .04*Math.sin(3*z-x), .81, 1.13);
+    terrainInfo.mudMask = (x,z) => 1 - THREE.MathUtils.smoothstep(
+      Math.max(Math.abs(x+3), Math.abs(z-.2) - .07*Math.sin(x*6)), .88, 1.18);
   }
   const terrain = mountTerrain(world, terrainAsset.scene, terrainInfo);
   terrain.trailMask = terrainInfo.trailMask;
@@ -228,7 +250,25 @@ async function start() {
   }
   // Ground queries only answer after a step.
   if (road) world.step();
-  const bridge = road ? buildRoadBridge(terrainAsset.scene, road) : mountFootbridge(world, terrain, relaxed);
+  const bridge = road ? buildRoadBridge(terrainAsset.scene, road) :
+    relaxed ? mountFootbridge(world, terrain, true) : new THREE.Group();
+  if (!relaxed) {
+    // The ridge has a separate beveled render deck above its plain collider.
+    const deck = terrainAsset.scene.getObjectByName(onRoad ? 'Woodland_Footbridge' : 'Ridge_Boards');
+    const oak = onRoad ? timberMaterial() : ridgeFinish(true);
+    if (onRoad) oak.color.set('#806c54');
+    deck.material = oak;
+    deck.castShadow = deck.receiveShadow = true;
+    bridge.attach(deck);
+    if (!onRoad) {
+      for (const [name, color] of [['Ridge_Towers', 0xb62913], ['Ridge_Cables', 0x292421], ['Ridge_Caps', 0xc59753], ['Ridge_Fittings', 0x53463c]]) {
+        const part = terrainAsset.scene.getObjectByName(name);
+        part.material = ridgeFinish(false, color);
+        part.castShadow = part.receiveShadow = true;
+        bridge.attach(part);
+      }
+    }
+  }
   scene.add(truck.scene);
   const rim = new THREE.DirectionalLight(0xffe1ae, 1.30);
   rim.position.set(-4.5, 1.5, 1.6);
@@ -281,7 +321,7 @@ async function start() {
     preference('volume', volumeControl.value);
     audio.level(Number(volumeControl.value) / 100, audio.muted);
   });
-  const camera = new THREE.PerspectiveCamera(49, 1, 0.023, 66);
+  const camera = new THREE.PerspectiveCamera(relaxed ? 49 : 56, 1, 0.023, 66);
   const resize = () => {
     const w = mount.clientWidth;
     const h = mount.clientHeight;
@@ -299,18 +339,18 @@ async function start() {
   const chase = new ChaseCamera(camera, terrain);
   const course = COURSES[stage];
   const progress = onRoad ? new ControlPractice() : new CourseProgress(course.gates);
-  const flags = course ? makeCourseFlags(terrain, course, markerAsset?.scene) : null;
+  const flags = course ? makeCourseFlags(terrain, course) : null;
   if (flags) scene.add(flags.group);
   courseHUD.hidden = false;
   const sites = road ? road.sites : relaxed ? loopSites : {
     start: COURSES.forest.start,
-    rootLine: terrainInfo.defaultSpawn,
-    roots: { x: -2.33, z: 2.24, yaw: 2.64 },
-    bridge: { x: -1.96, z: 1.13, yaw: Math.PI },
-    ford: { x: -1.04, z: 0.65, yaw: Math.PI },
-    climb: { x: -1.10, z: -1.21, yaw: -2.89 },
-    eastFord: { x: 1.90, z: -0.05, yaw: Math.PI },
-    downhill: { x: -1.46, z: -2.66, yaw: 0.13 },
+    rocks: { x: -.5, z: -9, yaw: Math.PI / 2 },
+    mud: { x: -5, z: .4, yaw: 1.67 },
+    fork: { x: -.95, z: 0, yaw: 1.12 },
+    ford: { x: 8.8, z: 1.98, yaw: 0 },
+    bridge: { x: 4, z: .73, yaw: 0 },
+    hill: { x: 1, z: 8.7, yaw: -1.67 },
+    downhill: { x: -5.7, z: 5.85, yaw: -1.68 },
   };
   let accumulator = 0;
   let nowPrevious;
@@ -378,7 +418,7 @@ async function start() {
   document.querySelector('#finish-stage').textContent = 'Stage ' + (stageIndex + 1) + ' of ' + STAGES.length;
   document.querySelector('#finish-title').textContent = following ? STAGES[stageIndex].name + ' complete' : 'Expedition complete';
   document.querySelector('#finish-note').textContent = following
-    ? 'Next: ' + following.name + '. ' + following.note : 'Rocky overlook conquered. You made it back to the clearing.';
+    ? 'Next: ' + following.name + '. ' + following.note : 'Open S complete. All three checkpoints cleared.';
   const link = new URL((following ?? STAGES[0]).href, location.href);
   if (parameters.has('test')) link.searchParams.set('test', '');
   nextStage.href = link.href;
@@ -499,7 +539,7 @@ async function start() {
         rootRotation: model.root.quaternion.toArray(),
         visuals: model.wheels.map((o, i) => ({
           position: o.position.toArray(), rotation: o.quaternion.toArray(),
-          dust: model.tireFinishes[i].x, wetness: model.tireFinishes[i].y,
+          dust: model.tireFinishes[i].x, wetness: model.tireFinishes[i].y, clay: model.tireFinishes[i].z,
         })) }),
       capture: (key, steps, input) => {
         if (key) {

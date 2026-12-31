@@ -340,7 +340,14 @@ export async function growForest({ visual, terrain, trunks, path, bark, software
   }
   // The easy loop has its own verge. Plant along it in loose drifts and leave
   // the driving line and the view across the bends open.
-  if (terrain.trailMask) {
+  if (terrain.routeDistance) {
+    for (let i = 0; i < 5500; i++) {
+      const x = rng()*24-12, z = rng()*20-10;
+      const d = terrain.routeDistance(x,z);
+      if (d < 1 || (d > 2 && rng() < .56)) continue;
+      place(i%15 === 0 ? 'Ferns' : i%9 === 0 ? 'Understory' : 'Grass', x,z,.44+.61*rng());
+    }
+  } else if (terrain.trailMask) {
     for (let i = 0; i < 1500; i++) {
       const x = -5.5 + rng() * 11, z = -5.1 + rng() * 9.9;
       const verge = terrain.road ? terrain.road.distance(x, z) + 0.2 : Math.abs(loopDistance(x, z));

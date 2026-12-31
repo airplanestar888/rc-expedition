@@ -93,7 +93,7 @@ function shoreFields(info, x, z) {
   const t = THREE.MathUtils.clamp((x - a[0]) / (b[0] - a[0]), 0, 1);
   const near = THREE.MathUtils.lerp(a[1], b[1], t);
   const far = THREE.MathUtils.lerp(a[2], b[2], t);
-  const edge = Math.max(near - z, z - far);
+  const edge = Math.max(near - z, z - far, rows[0][0] - x, x - rows.at(-1)[0]);
   return { edge, wet: 1 - smooth(edge, 0.0, 0.95) };
 }
 
@@ -133,6 +133,14 @@ function createGround(parts, info, trunks) {
   for (let i = 0; i < data.pos.length; i += 3) {
     const x = data.pos[i];
     const z = data.pos[i + 2];
+    // Thin, uneven soil lips lap over the wood at both landings.
+    // Only the visible surface rises, leaving the tire collision mesh smooth.
+    if (info.routeDistance) {
+      const side = Math.abs(x - 4), inset = 2.9 - Math.abs(z - 4.5);
+      const bank = (1 - smooth(side, 1.02, 1.23)) * (1 - smooth(Math.abs(inset), .04, .32));
+      const shoulder = smooth(side, .55, .94);
+      data.pos[i+1] += bank * (.002 + .007 * hash(x,z) + .020 * shoulder);
+    }
     const path = info.trailMask ? info.trailMask(x, z) : Math.max(smooth(data.color[i / 3], 0.109, 0.208), hikingTrailMask(x, z) * 0.9,
       info.routeDistance ? 0.9 * (1 - smooth(info.routeDistance(x, z) + 0.04 * Math.sin(x * 9 + z * 7), 0.22, 0.46)) : 0);
     const { edge, wet } = shoreFields(info, x, z);
@@ -432,8 +440,8 @@ export function scatterForest(terrain, info, trunks, stoneMaterial) {
   let twigCount = 0;
   for (let i = 0; i < 2330; i++) {
     const near = i % 4 !== 0;
-    const x = near ? -4.1 + rng() * 7.9 : -5.9 + rng() * 11.8;
-    const z = near ? -3.1 + rng() * 7.8 : -6.7 + rng() * 11.9;
+    const x = info.routeDistance ? rng()*24-12 : near ? -4.1 + rng() * 7.9 : -5.9 + rng() * 11.8;
+    const z = info.routeDistance ? rng()*20-10 : near ? -3.1 + rng() * 7.8 : -6.7 + rng() * 11.9;
     const shore = shoreFields(info, x, z);
     if (shore.edge < -0.024 || trunks.some(t => Math.hypot(x - t.x, z - t.z) < t.radius * 0.88)) continue;
     const hit = terrain.cast({ x, y: 3.5, z }, down, 4);
@@ -441,6 +449,7 @@ export function scatterForest(terrain, info, trunks, stoneMaterial) {
     normal.copy(hit.normal).normalize();
     const y = 3.5 - hit.timeOfImpact;
     const atTrail = Math.abs(x - (-1.59 - 0.34 * z));
+    if (info.routeDistance && info.trailMask(x, z) > 0.58) continue;
     if (info.trailMask ? info.trailMask(x, z) > 0.5 && rng() < 0.82 : atTrail < 0.65 && rng() < 0.34) continue;
     const variant = rng() > 0.49 ? 1 : 0;
     if (counts[variant] >= capacity) continue;

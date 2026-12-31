@@ -154,7 +154,7 @@ export class TrailEffects {
         rate = density * motion * energy * (looseScree ? 25 + 25 * wheel.slip : 25);
       } else if (wheel.surface === 'mud') {
         kind = 1;
-        rate = motion * energy * 17;
+        rate = motion * energy * (this.terrain.routeDistance ? 32 : 17);
       } else if (wheel.surface === 'water') {
         kind = 2;
         rate = wheel.speed > 0.10 ? energy * 25 : 0;

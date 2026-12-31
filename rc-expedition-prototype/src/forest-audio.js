@@ -42,13 +42,10 @@ function noise(ctx, seconds, seed, kind) {
     medium = medium * 0.876 + white * 0.124;
     fast = fast * 0.55 + white * 0.45;
     let value = white * 0.22 + medium * 0.35;
-    // Air through branches: no bass, or it reads as distant thunder.
-    if (kind === 'wind') value = (medium - slow) * 1.5;
     if (kind === 'creek') {
       const flicker = 0.62 + 0.17 * Math.sin(t * 17.6) + 0.16 * Math.sin(t * 31.1 + 1);
       value = (fast - slow * 0.7) * flicker + slow * 0.42;
     }
-    if (kind === 'leaves') value = (white - medium) * (0.30 + 0.10 * Math.sin(t * 11.6 + medium) + 0.09 * Math.sin(t * 7.3));
     return value;
   });
 }
@@ -75,7 +72,7 @@ function transientBuffer(ctx, kind, seed) {
   let prev = 0;
   let spray = 0;
   const sprayDecay = Math.exp(-TAU * 1020 / ctx.sampleRate);
-  const seconds = { gravel: 0.118, suspension: 0.102, wet: 0.125, wood: 0.042 }[kind];
+  const seconds = { gravel: 0.118, suspension: 0.102, wet: 0.125, wood: 0.074 }[kind];
   return makeBuffer(ctx, seconds, seed, (t, random) => {
     const w = 2 * random() - 1;
     lower = lower * 0.91 + 0.09 * w;
@@ -92,9 +89,10 @@ function transientBuffer(ctx, kind, seed) {
       return (knock + 0.42 * lower + 0.13 * w) * Math.exp(-t * 48) * attack;
     }
     if (kind === 'wood') {
-      const pitch = 340 + (seed % 7) * 6;
+      const pitch = 136 + (seed % 13) * 5;
       const envelope = Math.min(1, t / 0.005) * Math.exp(-t * 62) * clamp((seconds - t) / 0.011);
-      return 0.49 * Math.sin(TAU * pitch * t) * envelope;
+      const knock = .14 * Math.sin(TAU * pitch * t) + .066 * Math.sin(TAU * pitch * 2.41 * t);
+      return (knock + .75*lower + .11*w*Math.exp(-t*120)) * envelope;
     }
     spray = lerp(w, spray, sprayDecay);
     const entry = Math.min(1, t / 0.007) * Math.exp(-t * 35);
@@ -123,21 +121,13 @@ function mudBuffer(ctx, variant) {
   });
 }
 
-function birdBuffer(ctx, style) {
-  const event = style === 0 ? [[0.04, .13, 2170, 870], [.27, .11, 2750, -780], [.47, .082, 2380, 420]] :
-    style === 1 ? [[0.02, .14, 2780, -510], [.25, .17, 1960, 950]] :
-      [[0.07, .18, 1840, 630], [.34, .060, 2470, -480], [.45, .058, 2080, -290]];
-  return makeBuffer(ctx, .80, 9403 + style, t => {
-    let value = 0;
-    for (const [begin, duration, base, sweep] of event) {
-      const u = (t - begin) / duration;
-      if (u <= 0 || u >= 1) continue;
-      const elapsed = t - begin;
-      const phase = TAU * (base * elapsed + 0.5 * sweep * elapsed * u) + Math.sin(u * TAU * 2.3) * 1.05;
-      value += (0.46 * Math.sin(phase) + 0.06 * Math.sin(phase * 1.99)) * Math.pow(Math.sin(u * Math.PI), 2);
-    }
-    return value;
-  });
+async function canopyCalls(ctx) {
+  const base = import.meta.env.BASE_URL + 'assets/';
+  return Promise.all([1,2,3].map(async i => {
+    const response = await fetch(base + 'canopy-' + i + '.wav');
+    if (!response.ok) throw new Error('Missing forest call ' + i);
+    return ctx.decodeAudioData(await response.arrayBuffer());
+  }));
 }
 
 const xyz = (paramX, paramY, paramZ, v, time, smoothing) => {
@@ -211,28 +201,23 @@ export class ForestAudio {
     this.buffers = Object.fromEntries(Object.entries(transientSeeds).map(([kind, seed]) =>
       [kind, [0, 1, 2].map(j => transientBuffer(ctx, kind, seed + j * 37))]));
     this.buffers.mud = [0, 1, 2, 3, 4].map(i => mudBuffer(ctx, i));
-    this.birds = [0, 1, 2].map(i => birdBuffer(ctx, i));
+    this.birds = [];
+    this.callsReady = canopyCalls(ctx).then(calls => { this.birds = calls; })
+      .catch(error => console.warn('Bird calls unavailable', error));
     const rollingNoise = noiseLoop(ctx, 2.4, 121, 'road');
     this.tread = this.loop(rollingNoise, this.vehicle, 'bandpass', 610, 0.0);
     this.churn = this.loop(brookBuffer(ctx, 3.7, 5521), this.vehicle, 'lowpass', 920, 0.0);
     this.plank = 0.1;
     this.last = null;
 
-    const left = this.panner(3.2, 0.35);
-    const right = this.panner(3.2, 0.35);
-    xyz(left.positionX, left.positionY, left.positionZ, { x: -5.5, y: 4.8, z: -1.6 }, 0, .01);
-    xyz(right.positionX, right.positionY, right.positionZ, { x: 4.6, y: 5.8, z: 0.3 }, 0, .01);
-    this.windL = this.loop(noiseLoop(ctx, 5.8, 13694, 'wind'), left, 'bandpass', 430, 0.0);
-    this.windR = this.loop(noiseLoop(ctx, 6.9, 4962, 'wind'), right, 'bandpass', 520, 0.0);
-    this.leavesL = this.loop(noiseLoop(ctx, 4.9, 1413, 'leaves'), left, 'bandpass', 1500, 0.0);
-    this.leavesR = this.loop(noiseLoop(ctx, 5.6, 12318, 'leaves'), right, 'bandpass', 1850, 0.0);
-    this.waterLoops = (this.stations.length ? [-2.2, 2.9] : []).map((x, i) => {
+    const wideRiver = this.stations.at(-1)?.[0] > 11;
+    this.waterLoops = (wideRiver ? [3.9,8.6] : this.stations.length ? [-2.2, 2.9] : []).map((x, i) => {
       const closest = this.stations.reduce((a, b) => Math.abs(a[0] - x) < Math.abs(b[0] - x) ? a : b);
       const pan = this.panner(0.55, 1.5);
       xyz(pan.positionX, pan.positionY, pan.positionZ, { x, y: closest[3] + .11, z: (closest[1] + closest[2]) / 2 }, 0, .01);
       return this.loop(brookBuffer(ctx, 6.7 + i * 1.83, 7930 + i * 417), pan, 'lowpass', 1100, 0.24);
     });
-    this.nextBird = 0.85;
+    this.nextBird = 2.8;
   }
 
   panner(refDistance, rolloffFactor) {
@@ -278,15 +263,9 @@ export class ForestAudio {
     return { gain: gain.gain, frequency: filter.frequency, rate: source.playbackRate };
   }
 
-  // Slow swells with calm between them. The right side hears each one a little later.
-  gust(t) {
-    const swell = 0.5 + 0.30 * Math.sin(t * 0.43) + 0.24 * Math.sin(t * 0.27 + 1.9) + 0.10 * Math.sin(t * 1.13 + 0.6);
-    return 0.06 + 0.94 * clamp(swell) ** 2.4;
-  }
-
   toneAt(voice, pitch, level, seconds, t) {
     voice.source.frequency.setTargetAtTime(pitch, t, seconds);
-    voice.gain.setTargetAtTime(level, t, seconds);
+    voice.gain.setTargetAtTime(level, t, level < .001 ? .015 : seconds);
   }
 
   oneShot(kind, level, pitch, t, destination = this.vehicle) {
@@ -295,7 +274,12 @@ export class ForestAudio {
     const player = ctx.createBufferSource();
     const gain = ctx.createGain();
     const family = kind === 'birds' ? this.birds : this.buffers[kind];
-    player.buffer = family[Math.floor(this.spinNoise() * family.length)];
+    let choice = Math.floor(this.spinNoise() * family.length);
+    if (kind === 'birds') {
+      if (choice === this.lastCall) choice = (choice + 1) % family.length;
+      this.lastCall = choice;
+    }
+    player.buffer = family[choice];
     player.playbackRate.value = pitch;
     gain.gain.value = level;
     player.connect(gain).connect(destination);
@@ -347,8 +331,8 @@ export class ForestAudio {
 
     const dt = clamp(t - (this.last ?? t), 0, 0.1);
     this.last = t;
-    const speed = clamp(sample.speed / 1.36);
-    const spin = clamp(sample.wheelSpeed / 1.47, 0, 1.7);
+    const speed = clamp(sample.speed / 1.87);
+    const spin = clamp(sample.wheelSpeed / 1.92, 0, 1.7);
     const grounded = sample.wheels.filter(wheel => wheel.contact).length / 4;
     const load = sample.load;
     const under = sample.submerged ?? 0;
@@ -356,11 +340,11 @@ export class ForestAudio {
     // throttle: it drops when water or a climb slows the wheels, and climbs when they spin free.
     // Load makes it louder. Water over the axles muffles it.
     const turning = clamp(spin * 5);
-    const effort = clamp(turning * 0.45 + load * 0.55) * lerp(0.58, 1, grounded) * (1 - 0.30 * under);
-    const fundamental = 92 + lerp(350, 430, grounded) * spin;
-    this.toneAt(this.motor, fundamental, 0.044 * effort * (0.55 + 0.45 * load), .055, t);
-    this.toneAt(this.commutation, fundamental * 2.87 + Math.sin(t * 23) * 6, 0.035 * effort * (0.45 + 0.55 * load), .050, t);
-    this.toneAt(this.gear, 120 + spin * 690, 0.052 * turning * (0.35 + 0.35 * clamp(spin) + 0.30 * load) *
+    const effort = clamp(turning * 0.65 + load * 0.35) * lerp(0.58, 1, grounded) * (1 - 0.30 * under);
+    const fundamental = 110 + lerp(410, 480, grounded) * spin;
+    this.toneAt(this.motor, fundamental, 0.015 * effort * (0.55 + 0.45 * load), .055, t);
+    this.toneAt(this.commutation, fundamental * 2.87 + Math.sin(t * 23) * 6, 0.004 * effort * (0.45 + 0.55 * load), .050, t);
+    this.toneAt(this.gear, 120 + spin * 690, 0.009 * turning * (0.35 + 0.35 * clamp(spin) + 0.30 * load) *
       lerp(0.56, 1, grounded) * (1 - 0.30 * under), .060, t);
     this.motor.filter.frequency.setTargetAtTime(lerp(3400, 620, under), t, .09);
     this.commutation.filter.frequency.setTargetAtTime(lerp(2800, 480, under), t, .09);
@@ -403,8 +387,8 @@ export class ForestAudio {
         0.86 + this.spinNoise() * 0.30);
     }
     if (tires.wood > 0.03 && since('wood') > this.plank) {
-      this.plank = clamp(0.085 / Math.max(0.1, sample.speed), 0.07, 0.4) * (0.8 + this.spinNoise() * 0.5);
-      event('wood', (0.10 + tires.wood * 0.22) * WOOD_TIRE_GAIN, 0.97 + this.spinNoise() * 0.08);
+      this.plank = clamp(0.10 / Math.max(0.1, sample.speed), 0.05, 0.4) * (0.8 + this.spinNoise() * 0.5);
+      event('wood', (0.068 + tires.wood * 0.16) * WOOD_TIRE_GAIN, 0.84 + this.spinNoise() * 0.29);
     }
     if (sample.suspension > 0.31 && since('suspension') > 0.16) {
       event('suspension', 0.13 + sample.suspension * 0.25, 0.93 + this.spinNoise() * 0.22);
@@ -414,19 +398,13 @@ export class ForestAudio {
     if (splashes && since('wet') > 0.10) {
       event('wet', 0.10 + speed * 0.10 + clamp(splashes, 1, 2) * 0.022, 0.93 + this.spinNoise() * 0.15);
     }
-    const gustL = this.gust(t), gustR = this.gust(t - 1.3);
-    this.windL.gain.setTargetAtTime(0.034 * gustL, t, .30);
-    this.windR.gain.setTargetAtTime(0.031 * gustR, t, .30);
-    this.windL.frequency.setTargetAtTime(380 + 260 * gustL, t, .30);
-    this.windR.frequency.setTargetAtTime(430 + 290 * gustR, t, .30);
-    this.leavesL.gain.setTargetAtTime(0.004 + 0.034 * gustL, t, .25);
-    this.leavesR.gain.setTargetAtTime(0.004 + 0.031 * gustR, t, .25);
-    if (t >= this.nextBird) {
-      const right = this.tallies.birds % 2 === 0;
+    if (this.birds.length && t >= this.nextBird) {
+      // Leave quiet stretches between calls and keep the bird in the trees.
+      const side = this.spinNoise() > .5 ? 1 : -1;
       xyz(this.forestBird.positionX, this.forestBird.positionY, this.forestBird.positionZ,
-        { x: right ? 4.7 : -5.3, y: 4.5, z: right ? -5.1 : -2.6 }, t, .038);
-      this.oneShot('birds', 0.22, 0.87 + this.spinNoise() * 0.19, t + .052, this.forestBird);
-      this.nextBird = t + 3.8 + this.spinNoise() * 5.4;
+        { x: position.x + side * (3 + this.spinNoise()*4), y: 4, z: position.z - 2 + 5*this.spinNoise() }, t, .038);
+      this.oneShot('birds', .19 - speed*.08, .93 + this.spinNoise()*.14, t+.12, this.forestBird);
+      this.nextBird = t + 12 + this.spinNoise()*19;
     }
   }
 
@@ -450,6 +428,7 @@ export async function renderRecordingAudio(stations, frames, fps, volume) {
   const engine = new ForestAudio(stations);
   engine.offline = true;
   engine.setup(context);
+  await engine.callsReady;
   engine.level(volume, false);
   for (const [i, frame] of frames.entries()) {
     if (!frame) continue;

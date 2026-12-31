@@ -75,6 +75,12 @@ float margin = smoothstep(0.05, 0.4, vForestData.y) * (1.0 - smoothstep(0.004, 0
 wet = max(wet, margin * 0.96);
 float foliage = (1.0 - vForestData.x) * smoothstep(0.22, 0.73, strata * 0.76 + grain * 0.33 + 0.19);
 foliage *= 1.0 - wet * 0.73;
+#ifdef PACKED_TRAIL
+  // Broad exposed earth with an irregular transition into the leaf layer.
+  float fray = forestNoise(xy * 39.0) - 0.5;
+  float worn = smoothstep(0.10, 0.89, vForestData.x + fray * 0.31 + (grain - 0.5) * 0.35);
+  foliage = (1.0 - worn) * (0.80 + 0.20 * grain);
+#endif
 vec3 layer = vec3(1.0 - foliage, foliage, wet);
 layer.xy *= 1.0 - wet;
 vec2 walkUv = xy * 0.59 + vec2(0.29, -0.13);
@@ -96,6 +102,45 @@ float mossPatch = smoothstep(0.50, 0.74, forestNoise(xy * 1.7 + 21.0) * 0.66 + g
 vec3 mossTone = vec3(0.150, 0.150, 0.026) * (0.55 + 0.7 * forestNoise(xy * 46.0)) * (0.35 + 4.6 * surfaceColor.g);
 diffuseColor.rgb *= mix(surfaceColor.rgb * hue * variation * mix(1.05, 0.78, wet), mossTone, mossPatch * 0.70);
 diffuseColor.rgb *= 1.0 - 0.30 * margin;
+#ifdef PACKED_TRAIL
+  float compact = worn * (1.0 - wet);
+  vec3 hardpan = vec3(0.36, 0.193, 0.087) * (0.66 + 0.32 * grain + 0.27 * strata + 0.19 * fray);
+  diffuseColor.rgb *= mix(vec3(0.61, 0.72, 0.53), vec3(1.0), worn);
+  diffuseColor.rgb = mix(diffuseColor.rgb, hardpan, 0.64 * compact);
+  reliefAmount *= 1.0 - 0.68 * compact;
+  forestRoughness = mix(forestRoughness, 0.84, compact);
+  // Contact shade and scuffed earth just under the iron anchor shoes.
+  vec2 foot = abs(vec2(abs(xy.x-4.)-.98,abs(xy.y-4.5)-2.89));
+  float shoe = length(max(foot-vec2(.085,.095),0.));
+  float landing = (1.-smoothstep(.015,.32,foot.y))*(1.-smoothstep(.83,1.17,abs(xy.x-4.)));
+  diffuseColor.rgb *= 1.-.65*exp(-shoe*18.);
+  diffuseColor.rgb *= 1.-landing*(.14+.16*fray);
+  // Water settles between churned clods in the mud basin. Use the same
+  // world coordinates as the soft terrain, never the creek or dry track.
+  vec2 basin = abs(xy - vec2(-3.,.2));
+  float clay = 1.-smoothstep(.92,1.20,max(basin.x,basin.y)+fray*.14);
+  float pool = 0.;
+  if (clay > .001) {
+    float clod = forestNoise(xy*14.)*.44 + forestNoise(xy*4.3)*.40 + .16*(fray+.5);
+    float hollow = clod + 6.*(vForestWorld.y-.324);
+    pool = 1.-smoothstep(.43,.49,hollow);
+    float pressure = texture2D(uImprints, (xy-vec2(-3.,.2))/2.56+.5).r;
+    pool *= 1.-pressure*.77;
+    float lip = 1.-smoothstep(.0,.09,abs(hollow-.47));
+    vec3 earth=mix(vec3(.029,.011,.004),vec3(.139,.055,.019),clod);
+    vec3 slurry=mix(earth*(.67+fray*.52),vec3(.061,.027,.011),pool);
+    diffuseColor.rgb=mix(diffuseColor.rgb,slurry*(1.-lip*.42)*(1.-pressure*.65),clay);
+    forestRoughness=mix(forestRoughness,mix(.41,.095,pool),clay);
+    float ripple=0.;
+    for(int k=0;k<4;k++){
+      vec2 delta=xy-uTireContacts[k].xz;
+      float r=length(delta);
+      ripple+=uTireContacts[k].w*sin(r*135.)*exp(-r*17.);
+    }
+    forestDelta=mix(forestDelta,vec3(.025*fray+ripple,.0,.018*grain+ripple*.6),pool*clay);
+    reliefAmount=mix(reliefAmount,.93,clay);
+  }
+#endif
 #ifdef FOREST_MEADOW
   float meadow = 1.0 - smoothstep(0.53, 1.12, length((xy - uMeadow.xy) / uMeadow.zw));
   vec3 meadowGrass = vec3(0.117, 0.158, 0.044) * (0.68 + 0.36 * grain + 0.16 * strata);
@@ -169,6 +214,14 @@ reflectedLight.indirectSpecular *= mix(forestAO, 1.0, 0.25) * vec3(0.74, 0.66, 0
 reflectedLight.indirectDiffuse *= vec3(1.10, 1.0, 0.80);
 reflectedLight.directDiffuse *= skyOpening * (1.0 - contactOcclusion * 0.58);
 reflectedLight.directSpecular *= skyOpening;
+#ifdef PACKED_TRAIL
+  // Soft canopy reflection in flat pools, strongest at grazing angles.
+  if (clay > .001) {
+    float grazing = pow(1.-max(dot(normal,normalize(vViewPosition)),0.),3.);
+    reflectedLight.indirectSpecular += clay*pool*(.045+.31*grazing)*
+      vec3(.89,.75,.54)*(.40+.87*canopy)*(1.-contactOcclusion);
+  }
+#endif
 `;
 
 export function createContactField() {
@@ -207,7 +260,7 @@ export function addDeckContactShadows(material, contacts, shadeUnderbody) {
   };
 }
 
-export function createForestMaterial(kind, textures, contacts, creek, meadow) {
+export function createForestMaterial(kind, textures, contacts, creek, meadow, wornTrail = false) {
   const isGround = kind === 'ground';
   const material = new THREE.MeshStandardMaterial({
     name: 'Forest ' + kind,
@@ -215,7 +268,7 @@ export function createForestMaterial(kind, textures, contacts, creek, meadow) {
     roughness: 0.86,
     metalness: 0,
   });
-  material.customProgramCacheKey = () => 'forest-v2-' + kind + (meadow ? '-meadow' : '');
+  material.customProgramCacheKey = () => 'forest-v2-' + kind + (meadow ? '-meadow' : '') + (wornTrail ? '-packed' : '');
   material.onBeforeCompile = shader => {
     shader.uniforms.uTireContacts = contacts.tires;
     shader.uniforms.uUnderbodyContact = contacts.body;
@@ -229,6 +282,10 @@ export function createForestMaterial(kind, textures, contacts, creek, meadow) {
       shader.uniforms['u' + label + 'Detail'] = { value: textures[source].detail };
     }
     if (kind === 'bark') packHeader += '#define FOREST_BARK\n';
+    if (wornTrail) {
+      packHeader += '#define PACKED_TRAIL\nuniform sampler2D uImprints;\n';
+      shader.uniforms.uImprints = contacts.imprints;
+    }
     if (meadow) {
       packHeader += '#define FOREST_MEADOW\nuniform vec4 uMeadow;\n';
       shader.uniforms.uMeadow = { value: new THREE.Vector4(meadow.x, meadow.z, meadow.rx, meadow.rz) };

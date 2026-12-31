@@ -10,7 +10,7 @@ import { Rover } from '../src/rover.js';
 import { DriveInput } from '../src/drive-input.js';
 import { mountForestEdge } from '../src/forest-edge.js';
 import { fitForestLoop, loopSites } from '../src/forest-loop.js';
-import { CHALLENGE_STRAIGHTS, fitHikingTerrain, mountFootbridge } from '../src/trail-layout.js';
+import { mountFootbridge } from '../src/trail-layout.js';
 import { ControlPractice, COURSES, CourseProgress, STAGES, stageFrom } from '../src/stages.js';
 
 await RAPIER.init();
@@ -36,12 +36,12 @@ practice.reset();
 assert.equal(practice.next, 0);
 
 async function load(relaxed) {
-  const data = await asset('rc-forest-terrain-v01.glb');
+  const data = await asset(relaxed ? 'rc-forest-terrain-v01.glb' : 'rc-open-s.glb');
   const { scene } = await createLoader().parseAsync(data.buffer.slice(data.byteOffset, data.byteOffset + data.length), '');
   const world = createWorld();
-  relaxed ? fitForestLoop(scene) : fitHikingTerrain(scene, { challenge: true });
-  const terrain = mountTerrain(world, scene, map);
-  mountFootbridge(world, terrain, relaxed);
+  relaxed ? fitForestLoop(scene) : scene.scale.setScalar(.25);
+  const terrain = mountTerrain(world, scene, relaxed ? map : JSON.parse(await asset('open-s.json')));
+  if (relaxed) mountFootbridge(world, terrain, true);
   world.step();
   if (relaxed) mountForestEdge(world, terrain);
   return { world, terrain, rover: new Rover(world, terrain, info, { relaxed }) };
@@ -50,7 +50,7 @@ async function load(relaxed) {
 // Finish each stage with keys only, deciding ten times a second. Like a careful
 // player, lift off above the chosen pace and back up when the truck is stuck.
 function run(name, rover, site, route, { pace = 9, lookahead = 0.42, seconds = 60, next = 1, until = Infinity } = {}) {
-  const input = new DriveInput(), progress = new CourseProgress(COURSES[name].gates);
+  const input = new DriveInput(name === "forest"), progress = new CourseProgress(COURSES[name].gates);
   const points = [[site.x, site.z], ...route].map(p => new THREE.Vector2(...p));
   const along = [0];
   for (let i = 1; i < points.length; i++) along.push(along[i - 1] + points[i].distanceTo(points[i - 1]));
@@ -101,7 +101,7 @@ function run(name, rover, site, route, { pace = 9, lookahead = 0.42, seconds = 6
   }
   const result = { name, pace, finished: progress.finished, time: +progress.time.toFixed(1), gates: passed, reversed,
     steepest: Math.round(steepest * 180 / Math.PI), wetSteps, ascent: peakY - startY,
-    bridge: surfaces.has('Woodland_Footbridge'), rocks: surfaces.has('Obstacle_Rocky_Climbs_and_Slabs'),
+    mud: surfaces.has('Obstacle_Mud_Basin'), bridge: surfaces.has('Woodland_Footbridge'), rocks: surfaces.has('Obstacle_Rocky_Climbs_and_Slabs'),
     end: rover.current.p.toArray().map(v => +v.toFixed(2)) };
   console.log(JSON.stringify(result));
   return result;
@@ -117,25 +117,15 @@ const distance = route.slice(0, finishIndex + 1).reduce((length, [x, z], i) => {
   const [prevX, prevZ] = i === 0 ? [start.x, start.z] : route[i - 1];
   return length + Math.hypot(x - prevX, z - prevZ);
 }, 0);
-assert.ok(distance > 29 && distance < 32, 'The challenge centerline should be about 30 metres');
-console.log('Challenge distance to finish:', distance.toFixed(2), 'm');
+assert.ok(distance > 75 && distance < 100, 'Red Ridge distance');
+console.log('Red Ridge distance',distance);
 const parts = {
-  async grades() {
-    const { terrain } = await load(false);
-    const down = { x: 0, y: -1, z: 0 };
-    for (const straight of CHALLENGE_STRAIGHTS) {
-      let peakGrade = 0;
-      for (let x = straight.x0 + 0.18; x < straight.x1 - 0.12; x += 0.10) {
-        for (const offset of [-0.10, 0, 0.10]) {
-          const hit = terrain.cast({ x, y: straight.height + 1, z: straight.z + offset }, down, 1.5);
-          assert.ok(hit, 'The straight needs ground under both tires');
-          const grade = Math.acos(THREE.MathUtils.clamp(hit.normal.y, -1, 1)) * 180 / Math.PI;
-          peakGrade = Math.max(peakGrade, grade);
-        }
-      }
-      console.log('Challenge straight', { length: straight.x1 - straight.x0, peakGrade });
-      assert.ok(peakGrade <= 8, 'The entire lane should be gentle');
-    }
+  async bridge() {
+    const { rover } = await load(false);
+    const crossing = COURSES.forest.shortcut.concat([[1,8.7]]);
+    const result = run('forest', rover, {x:1,z:0,yaw:Math.PI/2}, crossing,
+      {pace:.46, lookahead:.34, next:3, until:4, seconds:120});
+    assert.ok(result.bridge && result.gates.length === 1, 'Optional bridge must reach the river exit');
   },
   async flags() {
     const { rover } = await load(true);
@@ -144,10 +134,10 @@ const parts = {
   },
   async lap(pace) {
     const { rover } = await load(false);
-    const result = run('forest', rover, start, route, { pace: Number(pace), lookahead: 0.34, seconds: 210 });
+    const result = run('forest', rover, start, route, { pace: Number(pace), lookahead: 0.34, seconds: 650 });
     assert.ok(result.finished, 'The Forest stage must be possible with a keyboard');
-    assert.ok(result.bridge && result.rocks && result.ascent > 1 && result.wetSteps > 0,
-      'The Challenge must cross the bridge, climb the ridge and enter the ford');
+    assert.ok(result.mud && result.rocks && result.ascent > .38 && result.wetSteps > 0,
+      'The Challenge must cross the rocks, climb the hill and enter the ford');
   },
   // R must return the truck to four tires, with the next gate still in reach.
   async respawn(...gates) {
@@ -156,11 +146,11 @@ const parts = {
       const site = respawn[next];
       rover.settle(site);
       assert.equal(rover.current.wheels.filter(wheel => wheel.contact).length, 4, 'Bad respawn before gate ' + next);
-      const ahead = ([x, z]) => (x - site.x) * Math.sin(site.yaw) + (z - site.z) * Math.cos(site.yaw) > 0.15;
-      const away = ([x, z]) => Math.hypot(x - site.x, z - site.z);
-      const nearest = route.filter(ahead).sort((a, b) => away(a) - away(b))[0];
-      const rest = run('forest', rover, site, route.slice(route.indexOf(nearest)),
-        { pace: 0.3, lookahead: 0.34, next, until: next + 1, seconds: 60 });
+      // Parallel straights are close together. Resume on the outgoing lane.
+      const station = route.findIndex(([x,z]) => Math.hypot(x-site.x,z-site.z) < .04);
+      assert.ok(station >= 0, 'The respawn must be on the route');
+      const rest = run('forest', rover, site, route.slice(station+1),
+        { pace: 0.3, lookahead: 0.34, next, until: next + 1, seconds: 300 });
       assert.ok(rest.gates.length, 'Cannot reach gate ' + next + ' after a respawn');
     }
   },
@@ -172,7 +162,7 @@ if (part) {
 }
 // The drives do not depend on each other, so each runs in its own process.
 const file = fileURLToPath(import.meta.url);
-const codes = await Promise.all([['grades'], ['flags'], ['lap', '0.26'], ['lap', '0.34'], ['lap', '0.46'], ['respawn', ...Object.keys(respawn)]]
+const codes = await Promise.all([['bridge'], ['flags'], ['lap', '0.26'], ['lap', '0.34'], ['lap', '0.46'], ['respawn', ...Object.keys(respawn)]]
   .map(args => new Promise(done => spawn(process.execPath, [file, ...args], { stdio: 'inherit' }).on('close', done))));
 assert.ok(codes.every(code => code === 0), 'A stage drive failed');
 

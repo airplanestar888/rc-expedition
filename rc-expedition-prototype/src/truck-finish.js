@@ -135,7 +135,7 @@ uniform sampler3D uGrain, uOpen;
 uniform vec3 uOpenOrigin, uOpenExtent, uSun;
 uniform float uOpenCell, uBump, uWear, uDust, uRim;
 #ifdef TRUCK_WHEEL
-uniform vec2 uTireFinish;
+uniform vec3 uTireFinish; // dust, moisture, clay
 #endif
 uniform mat3 normalMatrix;
 varying vec3 vRest;
@@ -179,10 +179,17 @@ float bed = 0.0, roof = 0.0;
 #endif
 float truckDust = clamp(settled * mix(0.42, 1.0, smoothstep(0.18, 0.82, patches * 0.62 + grainMid.r * 0.38)) * uDust, 0.0, 0.85);
 #ifdef TRUCK_WHEEL
-  truckDust *= uTireFinish.x;
+  truckDust *= uTireFinish.x * (1.-uTireFinish.y);
 #endif
 vec3 soil = mix(vec3(0.235, 0.158, 0.092), vec3(0.300, 0.165, 0.070), bed) * (0.78 + 0.44 * grainMid.r);
 diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 + (patches - 0.5) * 0.14), soil, truckDust);
+#ifdef TRUCK_WHEEL
+  float tread = smoothstep(.029,.046,length(vRest.yz));
+  float film = uTireFinish.y * tread;
+  float clayCover = uTireFinish.z * tread * clamp(.34 + .65*grainMid.r + .48*(1.-gap),0.,1.);
+  vec3 coating = mix(vec3(.18,.093,.039), vec3(.058,.022,.007),film);
+  diffuseColor.rgb = mix(diffuseColor.rgb*(1.-.53*film),coating*(.63+.65*patches),clayCover);
+#endif
 `;
 
 const LIGHT = `
@@ -191,6 +198,10 @@ reflectedLight.indirectDiffuse *= truckAO;
 reflectedLight.indirectSpecular *= truckAO * (1.0 - truckDust * 0.7);
 reflectedLight.directDiffuse *= mix(1.0, truckAO, 0.30);
 reflectedLight.directSpecular *= mix(1.0, truckAO, 0.55);
+#ifdef TRUCK_WHEEL
+  float bead = pow(1.-clamp(dot(normal,geometryViewDir),0.,1.),3.);
+  reflectedLight.indirectSpecular += vec3(.19,.21,.22)*film*truckAO*(.04+bead);
+#endif
 #ifdef USE_CLEARCOAT
   clearcoatSpecularIndirect *= truckAO * (1.0 - truckDust);
   clearcoatSpecularDirect *= 1.0 - truckDust;
@@ -221,7 +232,7 @@ function finish(source, kind, field, grain, tire) {
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor += ((patches - 0.5) + (grainMid.r - 0.5) * 0.7) * uWear * (1.0 - 0.75 * roof);
         #ifdef TRUCK_WHEEL
-          roughnessFactor *= mix(1.0, 0.72, uTireFinish.y);
+          roughnessFactor = mix(roughnessFactor, .13 + .15*grainMid.r, film);
         #endif
         roughnessFactor = clamp(mix(roughnessFactor, 0.94, truckDust), 0.08, 1.0);`)
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - truckDust;')
@@ -273,7 +284,7 @@ export function finishTruck(asset) {
       field = openField(occluders, wheel ? 0.003 : 0.0045);
       sharedFields.set(key, field);
     }
-    const tire = wheel ? { value: new THREE.Vector2(1, 0) } : null;
+    const tire = wheel ? { value: new THREE.Vector3(1, 0, 0) } : null;
     if (tire) wheelFinishes.set(frame, tire);
     const materials = new Map();
     meshes.forEach((mesh, i) => {

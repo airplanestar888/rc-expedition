@@ -8,7 +8,7 @@ function shoreline(stations, x, z) {
   const a = stations[upper - 1];
   const b = stations[upper];
   const t = saturate((x - a[0]) / (b[0] - a[0]));
-  return Math.max(lerp(a[1], b[1], t) - z, z - lerp(a[2], b[2], t));
+  return Math.max(stations[0][0]-x, x-stations.at(-1)[0], lerp(a[1], b[1], t) - z, z - lerp(a[2], b[2], t));
 }
 
 function valueNoise(x, z) {

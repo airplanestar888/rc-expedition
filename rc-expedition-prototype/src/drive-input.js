@@ -6,7 +6,8 @@ export const drivingKeys = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', '
 
 // Latch short presses between animation frames, including on slower GPUs.
 export class DriveInput {
-  constructor() {
+  constructor(trail = false) {
+    this.ramp = trail ? .32 : .43;
     this.held = new Set();
     this.pulses = new Map();
     this.clear();
@@ -36,7 +37,7 @@ export class DriveInput {
     this.turn = turn;
     this.direction = direction;
     return {
-      throttle: brake ? 0 : direction * (0.26 + 0.74 * MathUtils.smoothstep(this.gasTime, 0, crawl ? 0.2 : 0.43)),
+      throttle: brake ? 0 : direction * (0.26 + 0.74 * MathUtils.smoothstep(this.gasTime, 0, crawl ? 0.2 : this.ramp)),
       turn: turn * (0.5 + 0.5 * MathUtils.smoothstep(this.turnTime, 0.025, 0.21)),
       brake, crawl,
     };

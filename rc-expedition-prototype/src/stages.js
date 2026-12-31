@@ -1,12 +1,12 @@
+import ridge from './ridge.json' with { type: 'json' };
 import * as THREE from 'three';
 import { makeFlags } from './forest-loop.js';
-import { timberMaterial } from './trail-layout.js';
 
 // The three maps are played in this order.
 export const STAGES = [
   { id: 'track', name: 'Controls', href: './', note: 'Practice driving, steering, braking, and reversing.' },
   { id: 'flags', name: 'Terrain', href: './?flags', note: 'Try the wooden bridge, dirt bends, and shallow water.' },
-  { id: 'forest', name: 'Challenge', href: './?technical', note: 'Follow the brush trail up to a rocky overlook, then descend to the clearing.' },
+  { id: 'forest', name: 'Challenge', href: './?technical', note: 'Red Ridge · Take the high bridge or ford the river.' },
 ];
 
 export function stageFrom(parameters) {
@@ -30,67 +30,33 @@ export const COURSES = {
     loop: true,
     from: { start: 1, bridge: 1, bend: 2, eastFord: 3 },
   },
+  // Both crossings rejoin before the ridge checkpoint.
   forest: {
-    start: { x: -5.18, z: 2.66, yaw: Math.PI / 2 },
+    start: { x: -10, z: -8, yaw: Math.PI / 2 },
     gates: [
-      gate('Start', -5.18, 2.66, 1, 0, 0.65),
-      gate('Bramble trail', -3.05, 2.66, 1, 0, 0.61),
-      gate('Bridge', -1.96, -0.78, 0, -1, 0.49),
-      gate('Rock face', -1.28, -1.60, 0.32, -0.95, 0.59),
-      gate('Overlook', -1.27, -3.29, 0.08, -0.99, 0.66),
-      gate('Ridge turn', -0.50, -5.54, 0.87, -0.50, 0.62),
-      gate('Valley', 1.95, -3.80, 0, 1, 0.64),
-      gate('Ford exit', 1.90, 0.45, 0, 1, 0.66),
-      gate('Back in the brush', -3.85, 2.66, -1, 0, 0.61),
-      gate('Finish', -4.56, 4.74, 0.20, 0.98, 0.71),
+      gate('Start', -10,-8,1,0,1.15),
+      gate('Rock bowl',9,-6.7,0,1,1.18),
+      gate('Cedar bend',-10,-1.9,0,1,1.18),
+      gate('River exit',2,8.7,-1,0,1.18),
+      gate('Finish',-10,9,0,1,1.15),
     ],
-    route: [
-      [-4.65, 2.66], [-4.05, 2.66], [-3.45, 2.66], [-3.05, 2.66], [-2.70, 2.58],
-      [-2.39, 2.39], [-2.14, 2.13], [-2.00, 1.84], [-1.96, 1.55], [-1.96, 1.30],
-      [-1.96, 0.85], [-1.96, 0.20], [-1.96, -0.50], [-1.96, -0.95],
-      [-1.63, -1.19], [-1.35, -1.48], [-1.21, -1.80], [-1.32, -2.16],
-      [-1.33, -2.53], [-1.30, -2.91], [-1.27, -3.29], [-1.34, -3.70],
-      [-1.38, -3.95], [-1.45, -4.45], [-1.25, -4.95], [-0.88, -5.32],
-      [-0.35, -5.62], [0.35, -5.76], [1.00, -5.76], [1.50, -5.62],
-      [1.88, -5.28], [1.98, -4.75], [1.97, -4.30], [1.95, -3.80],
-      [1.94, -3.00], [1.90, -2.00], [1.90, -0.60], [1.90, 0.45],
-      [1.95, 1.30], [1.98, 1.82], [1.87, 2.16], [1.63, 2.44], [1.24, 2.62],
-      [0.82, 2.66], [0.25, 2.66], [-0.35, 2.66], [-0.95, 2.66], [-1.55, 2.66], [-2.15, 2.66],
-      [-2.75, 2.66], [-3.35, 2.66], [-3.85, 2.66], [-4.31, 2.71], [-4.63, 2.90],
-      [-4.81, 3.20], [-4.82, 3.59], [-4.69, 4.12], [-4.56, 4.74], [-4.49, 5.08],
-    ],
-    guides: [
-      '', 'Drive through the brush.', 'Round the bend and cross the bridge.',
-      'Follow the flags to the rocks.', 'Climb the rock face to the overlook.',
-      'Follow the edge of the ridge.', 'Round the bend and line up for the descent.',
-      'Follow the gully down to the brush.', 'Head back through the brush.',
-      'Follow the trail out into the grassy clearing.',
-    ],
+    route: [...ridge.approach.slice(1), ...ridge.ford, ...ridge.exit],
+    shortcut: [ridge.approach.at(-1), ...ridge.bridge, ridge.exit[0]],
+    guides: ['', 'Pass the rock garden and sweep right through the yellow flags.',
+      'Follow the winding descent to the yellow flags under the trees.',
+      'Turn right onto the red bridge or keep left for the shallow ford. Both lead to the ridge.',
+      'Climb the ridge. Brake before the bend and follow the flags to the finish.'],
     pins: {
-      2: [[-2.31, 1.66], [-1.61, 1.66]],
-      3: [[-2.12, -1.26]],
-      4: [[-1.82, -2.13], [-0.85, -2.66]],
-      5: [[-1.95, -4.35], [-1.40, -5.62]],
-      6: [[0.70, -5.30], [1.70, -6.10], [2.50, -5.05]],
-      7: [[1.40, -2.30], [2.45, -0.40]],
-      8: [[1.67, 1.66], [0.70, 2.27], [-0.54, 3.13]],
-      9: [[-4.22, 3.15], [-5.24, 3.40]],
+      1: [[-7,-9.05],[-4,-9.75],[0,-10.05],[4,-10],[7.9,-9.36],[9.55,-8.2]],
+      2: [[8.5,-4.15],[5,-3.49],[1,-3.94],[-2,-4.2],[-6,-3.5],[-9.97,-4.46],[-10.88,-3]],
+      3: [[-10.54,-.25],[-8.8,1.15],[-5,1.46],[-1,1.06],[2,1.06],[6.5,-.97],[9.7,1.3],[9.8,6.9],[8,9.34],[4.5,9.76]],
+      4: [[-.75,7.46],[-3.74,5.77],[-6,4.72],[-8.77,4.9],[-10.45,6.14],[-11.05,7.96]],
     },
-    turnSigns: {
-      2: { x: -2.03, z: 2.72, facing: -1.64, direction: -1 },
-      6: { x: 1.26, z: -4.63, facing: -1.65, direction: 1 },
-      8: { x: 2.21, z: 1.76, facing: Math.PI, direction: 1 },
-    },
-    from: { start: 1 },
+    from: {start:1, rocks:1, mud:3, fork:3, ford:3, bridge:3, hill:4, downhill:4},
     respawn: {
-      2: { x: -2.70, z: 2.58, yaw: 2.09 },
-      3: { x: -1.96, z: -0.86, yaw: Math.PI },
-      4: { x: -1.25, z: -1.64, yaw: -2.99 },
-      5: { x: -1.25, z: -3.20, yaw: 3.1 },
-      6: { x: -0.55, z: -5.52, yaw: 1.9 },
-      7: { x: 1.94, z: -3.50, yaw: 0 },
-      8: { x: 1.90, z: 0.55, yaw: 0 },
-      9: { x: -4.63, z: 2.90, yaw: -0.58 },
+      2:{x:6.6,z:-4.6,yaw:-Math.PI/2},
+      3:{x:-7,z:.5,yaw:Math.PI/2},
+      4:{x:1,z:8.7,yaw:-Math.PI/2},
     },
   },
 };
@@ -227,45 +193,8 @@ function finishFlags(terrain, places, finish) {
   return group;
 }
 
-function makeTurnSigns(terrain, signs, wood) {
-  wood.traverse(mesh => {
-    if (!mesh.isMesh) return;
-    const timber = timberMaterial();
-    timber.color.copy(mesh.material.color);
-    mesh.material = timber;
-    mesh.castShadow = mesh.receiveShadow = true;
-  });
-  const paint = new THREE.MeshStandardMaterial({
-    color: '#ffde9e', emissive: '#ffde9e', emissiveIntensity: 0.30, roughness: 0.92,
-  });
-  const arrow = new THREE.Shape();
-  arrow.moveTo(-0.147, -0.026);
-  arrow.lineTo(0.024, -0.026);
-  arrow.lineTo(0.024, -0.078);
-  arrow.lineTo(0.151, 0);
-  arrow.lineTo(0.024, 0.078);
-  arrow.lineTo(0.024, 0.026);
-  arrow.lineTo(-0.147, 0.026);
-  arrow.closePath();
-  const arrowhead = new THREE.ShapeGeometry(arrow);
-
-  return Object.entries(signs).map(([checkpoint, sign]) => {
-    const marker = new THREE.Group();
-    marker.name = 'Wooden turn arrow ' + checkpoint;
-    marker.position.set(sign.x, terrain.height(sign.x, sign.z, 3) ?? 0, sign.z);
-    marker.rotation.y = sign.facing;
-    marker.scale.setScalar(0.78);
-    marker.add(wood.clone());
-    const mark = new THREE.Mesh(arrowhead, paint);
-    mark.position.set(0, 0.662, 0.020);
-    mark.scale.x = sign.direction;
-    marker.add(mark);
-    return marker;
-  });
-}
-
 // Paper flags beside each gate, checkered at the finish, without collision.
-export function makeCourseFlags(terrain, { gates, pins = {}, turnSigns, loop = false }, markerWood) {
+export function makeCourseFlags(terrain, { gates, pins = {}, loop = false }) {
   const group = new THREE.Group();
   group.name = 'Stage flags';
   const legs = gates.map((target, i) => {
@@ -277,14 +206,14 @@ export function makeCourseFlags(terrain, { gates, pins = {}, turnSigns, loop = f
     });
     const leg = new THREE.Group();
     if (last) leg.add(finishFlags(terrain, sides, target));
-    const paper = [...(last ? [] : sides), ...(pins[i] ?? [])];
-    if (paper.length) leg.add(makeFlags(terrain, paper));
+    else leg.add(makeFlags(terrain, sides, 0xffcf23));
+    if (pins[i]) leg.add(makeFlags(terrain, pins[i], 0xff5416));
     group.add(leg);
     return leg;
   });
-  // Keep the trail signs in the scene during the splash render and throughout the drive.
-  if (turnSigns) group.add(...makeTurnSigns(terrain, turnSigns, markerWood));
   return { group, update(next) {
-    if (!loop) legs.forEach((leg, i) => { if (leg) leg.visible = i === next || i === next + 1 || (next >= gates.length && i === gates.length - 1); });
+    if (loop) return;
+    const active = Math.min(next, gates.length - 1);
+    legs.forEach((leg, i) => { if (leg) leg.visible = i === active; });
   } };
 }

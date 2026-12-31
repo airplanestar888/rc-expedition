@@ -12,11 +12,13 @@ The game opens on Controls. Each stage has a completion card that leads to the n
 
 1. [Controls](http://127.0.0.1:4173/) uses the forest road to practise driving forward, steering, braking, and reversing.
 2. [Terrain](http://127.0.0.1:4173/?flags) is an untimed loop over a wooden bridge, dirt bends, and a shallow ford. Follow the paper flags through the loop.
-3. [Challenge](http://127.0.0.1:4173/?technical) is a timed 30-metre run with eight checkpoints. A level trail through the undergrowth leads to a footbridge and a rocky climb to the ridge. The descent crosses the ford and loops back through the same undergrowth to finish in a grassy clearing. The wooden direction signs are preloaded during the **ENVI Games** splash and stay in place throughout the run.
+3. [Challenge](http://127.0.0.1:4173/?technical) follows Red Ridge through three checkpoints. Cross the rock garden, follow the wide packed-earth lane past the used tires, drive through the mud and take the shallow ford or the shorter red suspension bridge. Climb the hill and turn south to finish.
+
+Stage 3 uses [RC-Open-S-Trail.blend](../RC-Open-S-Trail.blend). The 104 × 88 Blender layout maps to 26 × 22 driving metres. Hide the route guides when editing. Export only the terrain meshes as Y-up GLB to `public/assets/rc-open-s.glb`, keeping object names intact. The water and collider definitions live in `public/assets/open-s.json`, and the shared route is in `src/ridge.json` with gates in `src/stages.js`. Running Blender with `tools/open_s.py` regenerates the Red Ridge files and overwrites manual changes.
 
 The Challenge clock starts with the first throttle input, and checkpoints count in order. Use **Settings → Location** to practise individual spots. `node tests/stages.mjs` covers the control drills and verifies the Terrain and Challenge routes with keyboard input.
 
-![Stage 3 gameplay on the wooden footbridge, with checkpoint and suspension indicators](review/rc-expedition-gameplay.jpg)
+![Red Ridge river fork](review/red-ridge-fork.jpg)
 
 **node tests/road.mjs** drives the whole road on three lines. To export the map again, run Blender in background mode on the track file with tools/export_assets.py, mode **track**.
 
@@ -35,7 +37,7 @@ Run `node tests/forest-loop.mjs` to test short key taps, neutral and brake dista
 
 ## Assets and simulation
 
-The [GLB assets](public/assets) use metres and Y-up coordinates. The crawler and both forest maps are Meshopt-compressed. The Stage 3 sign asset reuses timber geometry from the Stage 1 bridge. The crawler faces +Z, and its wheel meshes spin around their local X pivots. The rendered axles and shocks move with the four suspension measurements. Re-export the crawler and maps with [tools/export_assets.py](tools/export_assets.py).
+The [GLB assets](public/assets) use metres and Y-up coordinates. The crawler and both forest maps are Meshopt-compressed. Stage 3 shows orange flags along the active leg, a pair of yellow flags at the next checkpoint and checkered flags at the finish. The crawler faces +Z, and its wheel meshes spin around their local X pivots. The rendered axles and shocks move with the four suspension measurements. Re-export the crawler and maps with [tools/export_assets.py](tools/export_assets.py).
 
 Rapier runs at 180 Hz. Each tire samples the surface across its footprint, and the best support ray is fed into the vehicle controller. Inset solid tire guards and a CCD-enabled chassis handle obstruction contacts. The low-speed controller budgets torque for grade and shares it among supported tires. Rock, dirt, gravel and wood get contact-specific grip. Submerged tread reduces grip and adds depth-dependent drag. Water itself is a set of sensor volumes above the collidable bed.
 

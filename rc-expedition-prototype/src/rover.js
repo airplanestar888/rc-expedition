@@ -283,13 +283,13 @@ export class Rover {
     const facing = this.forward.copy(FORWARD).applyQuaternion(this.body.rotation());
     const speed = facing.dot(velocity);
     const immersion = current.wheels.reduce((sum, wheel) => sum + clamp(wheel.depth / 0.060, 0, 1), 0) * 0.25;
-    const trailSpeed = mix(1.36, 0.87, clamp(immersion * 2.6, 0, 1));
+    const trailSpeed = mix(1.89, 1.02, clamp(immersion * 2.6, 0, 1));
     const topSpeed = this.relaxed
       ? (crawl ? 0.52 : throttle >= 0 ? mix(1.48, 1.20, immersion) : 0.92)
-      : (crawl ? 0.19 : throttle >= 0 ? trailSpeed : 0.68);
+      : (crawl ? 0.19 : throttle >= 0 ? trailSpeed : 0.82);
     const steerLimit = this.relaxed
       ? mix(0.54, 0.34, clamp(Math.abs(speed) / 1.46, 0, 1))
-      : mix(0.56, 0.36, clamp(Math.abs(speed) / 1.65, 0, 1));
+      : mix(0.56, 0.29, clamp(Math.abs(speed) / 1.90, 0, 1));
     this.steer = mix(this.steer, turn * steerLimit, 1 - Math.exp(-(this.relaxed ? (turn ? 19 : 27) : 12) * STEP));
     const opposing = throttle !== 0 && Math.sign(throttle) * speed < -0.16;
     const targetSpeed = this.bumperLimit(topSpeed * throttle, facing);
@@ -452,8 +452,9 @@ export class RoverModel {
 
   resetTireFinish() {
     this.rover.current.wheels.forEach((wheel, i) => {
-      const wet = wheel.material === 'water';
-      this.tireFinishes[i].set(wet ? 0 : 1, wet ? 1 : 0);
+      const mud = wheel.material === 'mud' ? (/mud/i.test(wheel.surface) ? 1 : .25) : 0;
+      const wet = wheel.material === 'water' ? 1 : mud;
+      this.tireFinishes[i].set(1 - wet, wet, mud);
     });
   }
 
@@ -463,12 +464,22 @@ export class RoverModel {
       if (wheel.material === 'water') {
         const rinsing = mix(4.5, 8, clamp(wheel.depth / 0.030, 0, 1));
         finish.x = Math.max(0, finish.x - rinsing * dt);
+        finish.z = Math.max(0, finish.z - rinsing * dt);
         finish.y = Math.min(1, finish.y + 7 * dt);
         return;
       }
-      finish.y = Math.max(0, finish.y - 0.36 * dt);
+      // Coating follows each contact patch independently of water immersion.
+      if (wheel.material === 'mud') {
+        const layer = /mud/i.test(wheel.surface) ? 1 : .25;
+        finish.y = Math.max(finish.y - .15*dt, Math.min(layer, finish.y + 9*dt));
+        finish.z = Math.max(finish.z - .09*dt, Math.min(layer, finish.z + 5*dt));
+        finish.x = Math.max(0, finish.x - 7*layer*dt);
+        return;
+      }
+      finish.y = Math.max(0, finish.y - (finish.z > 0 ? .16 : .36) * dt);
       if (wheel.contact && (wheel.material === 'soil' || wheel.material === 'gravel')) {
         const travel = Math.abs(wheel.roadSpeed) * dt;
+        finish.z = Math.max(0, finish.z - travel * .095);
         finish.x = Math.min(1, finish.x + travel * 0.72 * (1 - 0.70 * finish.y));
       }
     });

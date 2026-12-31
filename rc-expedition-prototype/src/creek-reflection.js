@@ -16,7 +16,7 @@ export function creekReflection(visual, stream, terrainInfo, uniforms, software)
     clipBias: 0.004,
   });
   mirror.name = 'Low resolution creek reflection probe';
-  mirror.position.set(0, centre[3], centreZ);
+  mirror.position.set(a[0] > 0 ? (a[0] + b[0]) / 2 : 0, centre[3], centreZ);
   const normal = new THREE.Vector3(-(b[3] - a[3]) / width, 1, 0).normalize();
   mirror.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
   mirror.material.colorWrite = false;

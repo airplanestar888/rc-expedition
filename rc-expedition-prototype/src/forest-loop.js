@@ -114,7 +114,7 @@ function loopPins() {
   return pins;
 }
 
-export function makeFlags(terrain, pins) {
+export function makeFlags(terrain, pins, color) {
   const group = new THREE.Group();
   const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.006, 0.009, 0.36, 7),
     new THREE.MeshStandardMaterial({ color: 0xb98f5c }), pins.length);
@@ -135,10 +135,10 @@ export function makeFlags(terrain, pins) {
     dummy.updateMatrix();
     poles.setMatrixAt(i,dummy.matrix);
     dummy.translateY(0.172);
-    dummy.rotateY(0.44 + 0.28*Math.sin(i*7));
+    dummy.rotateY(color == null ? 0.44 + 0.28*Math.sin(i*7) : Math.PI / 4);
     dummy.updateMatrix();
     flags.setMatrixAt(i,dummy.matrix);
-    flags.setColorAt(i,new THREE.Color(i%2 ? 0xffb222 : 0xf64c16));
+    flags.setColorAt(i,new THREE.Color(color ?? (i%2 ? 0xffb222 : 0xf64c16)));
   });
   poles.castShadow = flags.castShadow = true;
   group.add(poles,flags);
