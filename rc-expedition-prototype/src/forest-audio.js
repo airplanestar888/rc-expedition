@@ -121,13 +121,10 @@ function mudBuffer(ctx, variant) {
   });
 }
 
-async function canopyCalls(ctx) {
-  const base = import.meta.env.BASE_URL + 'assets/';
-  return Promise.all([1,2,3].map(async i => {
-    const response = await fetch(base + 'canopy-' + i + '.wav');
-    if (!response.ok) throw new Error('Missing forest call ' + i);
-    return ctx.decodeAudioData(await response.arrayBuffer());
-  }));
+async function loadSample(ctx, name) {
+  const response = await fetch(import.meta.env.BASE_URL + 'assets/' + name + '.wav');
+  if (!response.ok) throw new Error('Missing sound ' + name);
+  return ctx.decodeAudioData(await response.arrayBuffer());
 }
 
 const xyz = (paramX, paramY, paramZ, v, time, smoothing) => {
@@ -202,8 +199,20 @@ export class ForestAudio {
       [kind, [0, 1, 2].map(j => transientBuffer(ctx, kind, seed + j * 37))]));
     this.buffers.mud = [0, 1, 2, 3, 4].map(i => mudBuffer(ctx, i));
     this.birds = [];
-    this.callsReady = canopyCalls(ctx).then(calls => { this.birds = calls; })
+    this.callsReady = Promise.all([1, 2, 3].map(i => loadSample(ctx, 'canopy-' + i))).then(calls => { this.birds = calls; })
       .catch(error => console.warn('Bird calls unavailable', error));
+    this.onRock = [];
+    this.tiresReady = Promise.all([
+      loadSample(ctx, 'tire-mud').then(buffer => {
+        this.mud = this.loop(buffer, this.vehicle, 'lowpass', 1900, 0);
+      }).catch(error => console.warn('Mud texture unavailable', error)),
+      loadSample(ctx, 'tire-dirt').then(buffer => {
+        this.soil = this.loop(buffer, this.vehicle, 'lowpass', 2400, 0);
+      }).catch(error => console.warn('Tire texture unavailable', error)),
+      Promise.all([1, 2, 3].map(i => loadSample(ctx, 'tire-rock-' + i)))
+        .then(hits => { this.buffers.gravel = hits; })
+        .catch(error => console.warn('Rock impacts unavailable', error)),
+    ]);
     const rollingNoise = noiseLoop(ctx, 2.4, 121, 'road');
     this.tread = this.loop(rollingNoise, this.vehicle, 'bandpass', 610, 0.0);
     this.churn = this.loop(brookBuffer(ctx, 3.7, 5521), this.vehicle, 'lowpass', 920, 0.0);
@@ -304,9 +313,12 @@ export class ForestAudio {
     if (step.remaining > 0) return;
     const spacing = lerp(0.16, 0.11, tearing) * lerp(0.8, 1.2, this.spinNoise());
     step.remaining = Math.max(0.04, spacing + step.remaining);
+    // Avoid stacking four simultaneous tread releases over the wet rolling sound.
+    if (this.mud && t - (this.eventTime.mud ?? -1) < .12) return;
+    this.eventTime.mud = t;
     const pressure = clamp(load / 7, 0, 1.2) ** 0.55;
     const pace = clamp(travelSpeed / 1.45);
-    this.oneShot('mud', pressure * (0.033 + 0.10 * pace + 0.095 * tearing),
+    this.oneShot('mud', (this.mud ? .14 : 1) * pressure * (0.033 + 0.10 * pace + 0.095 * tearing),
       0.87 + 0.20 * this.spinNoise() + 0.10 * tearing, t);
   }
 
@@ -353,11 +365,20 @@ export class ForestAudio {
     this.toneAt(this.servo, 510 + 435 * servo + Math.sin(t * 42.7) * 12, servo * 0.009, .040, t);
 
     // Each tire is heard on what it touches. A tire in the air makes no ground sound.
-    const tires = { soil: 0, gravel: 0, wood: 0, water: 0 };
+    const tires = { soil: 0, gravel: 0, wood: 0, water: 0, mud: 0 };
     let stir = 0;
     // Ordinary cornering scrubs a little. Only a real slide should be heard as one.
     const skid = slip => clamp((slip - 0.45) / 0.55) ** 2;
+    let rockHit = 0;
     for (const [index, wheel] of sample.wheels.entries()) {
+      const onRock = wheel.contact && wheel.surface === 'gravel';
+      if (onRock && wheel.speed > .035) {
+        const impact = wheel.impact ?? 0;
+        if (!this.onRock[index] || impact > .15) {
+          rockHit = Math.max(rockHit, .19 + .32 * clamp(wheel.speed / 1.5) + .49 * impact);
+        }
+      }
+      this.onRock[index] = onRock;
       this.mudContact(wheel, this.mudSteps[index], dt, t);
       if (!wheel.contact || !(wheel.surface in tires)) continue;
       const pace = clamp(wheel.speed / 1.48) * (0.55 + 0.22 * skid(wheel.slip));
@@ -366,13 +387,22 @@ export class ForestAudio {
         stir += clamp((wheel.speed - 0.05) / 1.15) * (0.20 + 0.80 * (wheel.depth ?? 0)) / 4;
       }
     }
-    const tread = tires.soil * 0.25 + tires.gravel * 0.36 + tires.wood * 0.22 * WOOD_TIRE_GAIN + tires.water * 0.05;
-    const rub = tires.soil + tires.gravel + tires.wood + tires.water;
-    this.tread.gain.setTargetAtTime(tread, t, .060);
-    if (rub > 0.01) {
-      const tone = (tires.soil * 560 + tires.gravel * 980 + tires.wood * 300 + tires.water * 320) / rub;
-      this.tread.frequency.setTargetAtTime(tone * (0.8 + 0.45 * speed), t, .081);
+    if (this.mud) {
+      this.mud.gain.setTargetAtTime(.26 * tires.mud, t, tires.mud ? .038 : .024);
+      this.mud.rate.setTargetAtTime(.58 + .50 * spin, t, .07);
     }
+    // Keep the dirt bed continuous across contacts. The noise loop covers loading and missing files.
+    if (this.soil) {
+      const texture = tires.soil + .55 * tires.gravel;
+      this.soil.gain.setTargetAtTime(.19 * texture, t, texture ? .045 : .018);
+      this.soil.rate.setTargetAtTime(.68 + .54 * speed + .11 * skid(sample.slip), t, .08);
+      this.soil.frequency.setTargetAtTime(1550 + 1700 * speed, t, .06);
+    }
+    const dryNoise = this.soil ? 0 : .21 * tires.soil + .27 * tires.gravel;
+    const tread = dryNoise + tires.wood * .22 * WOOD_TIRE_GAIN + tires.water * .05;
+    this.tread.gain.setTargetAtTime(tread, t, .060);
+    const tone = dryNoise ? 560 : tires.wood > tires.water ? 300 : 320;
+    this.tread.frequency.setTargetAtTime(tone * (.8 + .45 * speed), t, .081);
     // A soft wash follows wheel speed and immersion while the tires push water.
     this.churn.gain.setTargetAtTime(stir * 0.36, t, .045);
 
@@ -381,16 +411,15 @@ export class ForestAudio {
       this.eventTime[key] = t;
       this.oneShot(key, volume, playback, t);
     };
-    const dry = tires.soil + tires.gravel;
-    if (dry > 0.08 && since('gravel') > lerp(0.24, 0.075, clamp(dry))) {
-      event('gravel', (0.045 + 0.030 * skid(sample.slip) + dry * 0.05) * (tires.gravel > tires.soil ? 1.25 : 0.75),
-        0.86 + this.spinNoise() * 0.30);
+    // Group contacts from the same axle, without a repeating gravel timer on bare soil.
+    if (rockHit && since('gravel') > .085) {
+      event('gravel', .035 + .13 * rockHit, .88 + this.spinNoise() * .26);
     }
     if (tires.wood > 0.03 && since('wood') > this.plank) {
       this.plank = clamp(0.10 / Math.max(0.1, sample.speed), 0.05, 0.4) * (0.8 + this.spinNoise() * 0.5);
       event('wood', (0.068 + tires.wood * 0.16) * WOOD_TIRE_GAIN, 0.84 + this.spinNoise() * 0.29);
     }
-    if (sample.suspension > 0.31 && since('suspension') > 0.16) {
+    if (!rockHit && sample.suspension > 0.31 && since('suspension') > 0.16) {
       event('suspension', 0.13 + sample.suspension * 0.25, 0.93 + this.spinNoise() * 0.22);
     }
     const splashes = sample.splashes ?? sample.wheels.filter(w => w.splash).length;
@@ -428,7 +457,7 @@ export async function renderRecordingAudio(stations, frames, fps, volume) {
   const engine = new ForestAudio(stations);
   engine.offline = true;
   engine.setup(context);
-  await engine.callsReady;
+  await Promise.all([engine.callsReady, engine.tiresReady]);
   engine.level(volume, false);
   for (const [i, frame] of frames.entries()) {
     if (!frame) continue;
